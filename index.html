@@ -4435,11 +4435,42 @@
             }
         }
 
+        // --- COMANDO VOCALE "metti <brano>": ricerca normale + play del primo risultato ---
+        async function sbxSearchAndPlay(q) {
+            q = String(q || '').trim();
+            if (!q) return;
+            let delay = 0;
+            try { document.getElementById('apiModal')?.classList.remove('active'); } catch (e) {}
+            try { if (driveModeOpen) { closeDriveMode(); delay = 450; } } catch (e) {}
+            try {
+                const sheet = document.getElementById('nowPlayingSheet');
+                if (sheet && sheet.classList.contains('expanded')) { closeNowPlayingSheet(); delay = 450; }
+            } catch (e) {}
+            if (delay) await new Promise((r) => setTimeout(r, delay));
+            try {
+                searchInput.value = q;
+                await performSearch();
+                if (appState.tracks && appState.tracks.length) await loadTrack(0);
+                else showToast('Nessun risultato per ' + q);
+            } catch (e) {
+                try { showToast('Non riesco a cercare ' + q); } catch (e2) {}
+            }
+        }
+
         // --- LINK SPOTIFY CONDIVISO DA UN'ALTRA APP (menu Condividi di Android) ---
         // L'app compare tra le destinazioni di "Condividi"; il plugin nativo consegna il testo,
         // qui estraiamo il link e apriamo la playlist/album/artista come se l'avessi incollato.
         function handleSharedText(text) {
             const t = String(text || '');
+            // Comando vocale (Gemini) o link sbixify://search/<testo>: cerca e fa partire il primo risultato
+            const sq = t.match(/^sbixify:\/\/search\/(.+)$/);
+            if (sq) {
+                let q = '';
+                try { q = decodeURIComponent(sq[1]); } catch (e) { q = sq[1]; }
+                sbxSearchAndPlay(q);
+                return;
+            }
+            if (/^sbixify:\/\/resume/.test(t)) { try { if (window.__sbxColdPlay) window.__sbxColdPlay(); } catch (e) {} return; }
             const sc = t.match(/^sbixify:\/\/play\/(.+)$/);
             if (sc) {
                 let key = '';

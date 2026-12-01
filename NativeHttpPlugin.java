@@ -139,6 +139,19 @@ public class NativeHttpPlugin extends Plugin {
             }
         } else if (Intent.ACTION_VIEW.equals(action) && intent.getDataString() != null) {
             sharedText = intent.getDataString();
+        } else if ("android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(action)) {
+            // Comando vocale (Gemini / Assistente): "metti <brano> su Sbixify"
+            String q = intent.getStringExtra("query");
+            String title = intent.getStringExtra("android.intent.extra.title");
+            String artist = intent.getStringExtra("android.intent.extra.artist");
+            String text = "";
+            if (title != null && title.trim().length() > 0) {
+                text = ((artist != null ? artist.trim() + " " : "") + title.trim()).trim();
+            } else if (q != null) {
+                text = q.trim();
+            }
+            // senza testo ("metti musica su Sbixify") riprende l'ultimo brano
+            sharedText = text.length() > 0 ? "sbixify://search/" + Uri.encode(text) : "sbixify://resume";
         }
     }
 

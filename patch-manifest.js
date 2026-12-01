@@ -41,6 +41,31 @@ if (!x.includes('android.intent.action.SEND')) {
   changed = true;
 }
 
+// Comandi vocali (Gemini / Assistente Google): "metti <brano> su Sbixify" arriva come intent
+// MEDIA_PLAY_FROM_SEARCH con il testo cercato; l'app lo cerca e fa partire il primo risultato.
+if (!x.includes('MEDIA_PLAY_FROM_SEARCH')) {
+  x = x.replace('</activity>', () =>
+    '        <intent-filter>\n' +
+    '            <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />\n' +
+    '            <category android:name="android.intent.category.DEFAULT" />\n' +
+    '        </intent-filter>\n' +
+    '    </activity>');
+  changed = true;
+}
+
+// Link sbixify://search/<testo> (Tasker, routine Samsung "Apri link"): cerca e fa partire il primo risultato
+if (!x.includes('android:scheme="sbixify"')) {
+  x = x.replace('</activity>', () =>
+    '        <intent-filter>\n' +
+    '            <action android:name="android.intent.action.VIEW" />\n' +
+    '            <category android:name="android.intent.category.DEFAULT" />\n' +
+    '            <category android:name="android.intent.category.BROWSABLE" />\n' +
+    '            <data android:scheme="sbixify" />\n' +
+    '        </intent-filter>\n' +
+    '    </activity>');
+  changed = true;
+}
+
 // App musicale riconoscibile dal sistema (elenco "Riproduci musica" delle routine Samsung, auto, assistenti)
 if (!x.includes('BrowserStub')) {
   x = x.replace('</application>', () =>
