@@ -4169,6 +4169,17 @@
         }
         try { window.matchMedia('(orientation: landscape)').addEventListener('change', updateKeepAwake); } catch (e) {}
         document.addEventListener('visibilitychange', () => { if (!document.hidden) updateKeepAwake(); });
+        // Ritorno nell'app (es. dopo Instagram): se la pagina crede di star suonando, chiede al player nativo
+        // com'e' davvero, cosi' il timer non corre da solo senza audio.
+        function sbxSyncNativeAudio() {
+            try {
+                if (player && player._native && player.mode === 'audio' && player.a && player.a._wantPlay) {
+                    player.a._call('audioSync');
+                }
+            } catch (e) {}
+        }
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { sbxSyncNativeAudio(); setTimeout(sbxSyncNativeAudio, 400); } });
+        window.addEventListener('focus', sbxSyncNativeAudio);
         window.addEventListener('load', () => setTimeout(updateKeepAwake, 600));
         window.addEventListener('load', () => setTimeout(applyLandscapeInsets, 400));
         window.addEventListener('resize', () => setTimeout(applyLandscapeInsets, 350));

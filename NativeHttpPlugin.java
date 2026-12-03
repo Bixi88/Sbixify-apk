@@ -1231,6 +1231,19 @@ public class NativeHttpPlugin extends Plugin {
                 }
             }
 
+            // Perdita TEMPORANEA del focus audio (es. si apre un video di Instagram, una chiamata, un altro
+            // player): ExoPlayer lascia playWhenReady a true ma sospende la riproduzione, quindi
+            // onPlayWhenReadyChanged non scatta e la pagina non sapeva nulla: il timer andava avanti da solo
+            // senza audio. Qui avvisiamo la pagina con "pause": il contatore si ferma alla posizione reale.
+            // Quando il focus torna ExoPlayer riparte da solo e onIsPlayingChanged(true) manda "playing".
+            @Override
+            public void onPlaybackSuppressionReasonChanged(int reason) {
+                if (reason != androidx.media3.common.Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+                    mpHandler.removeCallbacks(mpTick);
+                    emitAudio("pause", 0, 0);
+                }
+            }
+
             @Override
             public void onPlayerError(androidx.media3.common.PlaybackException error) {
                 mpHandler.removeCallbacks(mpTick);
@@ -1373,6 +1386,35 @@ public class NativeHttpPlugin extends Plugin {
                 try {
                     if (exo != null) {
                         exo.pause();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        call.resolve();
+    }
+
+    /**
+     * Chiamato dalla pagina quando l'app torna in primo piano mentre pensa di star suonando: se il player
+     * nativo in realta' e' fermo (focus audio perso mentre la pagina era in background, evento di pausa non
+     * arrivato) la pagina viene allineata; se sta suonando, si rimanda solo la posizione reale.
+     */
+    @PluginMethod
+    public void audioSync(PluginCall call) {
+        mpHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (exo == null) {
+                        return;
+                    }
+                    if (exo.isPlaying()) {
+                        emitAudio("tick", 0, 0);
+                        mpHandler.removeCallbacks(mpTick);
+                        mpHandler.postDelayed(mpTick, 1000);
+                    } else if (!exo.getPlayWhenReady()
+                            || exo.getPlaybackSuppressionReason() != androidx.media3.common.Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+                        emitAudio("pause", 0, 0);
                     }
                 } catch (Exception ignored) {
                 }
