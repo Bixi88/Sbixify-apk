@@ -1359,7 +1359,7 @@
         /* Altezze ricalibrate: con la riga playlist in più sotto l'artista, il blocco
            titolo/artista/playlist ha bisogno di un filo meno margine sotto rispetto alle
            altre skin (altrimenti la terza riga spinge troppo giù i controlli). */
-        html.immersive #trackInfoBlock { margin-bottom: 14px; }
+        html.immersive #trackInfoRow { margin-bottom: 14px; }
         html.immersive #repeatBtn, html.immersive #sleepTimerBtn,
         html.immersive #prevBtn, html.immersive #nextBtn {
             color: rgba(255, 255, 255, 0.72) !important;
@@ -1831,7 +1831,7 @@
             #sheetContent { padding: calc(env(safe-area-inset-top, 0px) + 6px) var(--lx-r) calc(env(safe-area-inset-bottom, 0px) + 8px) var(--lx-l) !important; justify-content: center !important; }
             #sheetControls { max-width: min(560px, 100%) !important; }
             #sheetControls > div:last-child { display: none !important; }   /* slider volume (md:flex): inutile qui */
-            html.immersive #trackInfoBlock { margin-bottom: clamp(6px, 3vh, 14px); }
+            html.immersive #trackInfoRow { margin-bottom: clamp(6px, 3vh, 14px); }
             #playerTrackTitle { font-size: clamp(20px, 8vh, 32px) !important; }
             #playerTrackChannel { font-size: clamp(13px, 4.6vh, 18px) !important; margin-top: 2px !important; }
             #immersivePlaylistBtn { font-size: clamp(12px, 4vh, 15px) !important; }
@@ -1846,9 +1846,14 @@
         }
     
         /* ============ PLAYLIST PERSONALI + MENU "SALVATO IN" (struttura copiata da Spotify, colori/stile Sbixify) ============ */
-        .sbx-add-btn { flex:0 0 auto; width:30px; height:30px; margin-left:4px; border-radius:50%; border:1.6px solid var(--text-muted); color:var(--text-muted); background:transparent; display:flex; align-items:center; justify-content:center; font-size:13px; transition:transform .15s ease, background-color .2s ease, border-color .2s ease, color .2s ease; -webkit-tap-highlight-color:transparent; }
-        .sbx-add-btn:active { transform:scale(.88); }
-        .sbx-add-btn.saved { background:var(--accent); border-color:var(--accent); color:#000; }
+        /* "+" stile Spotify nel Now Playing: a destra di titolo/artista. Cerchio con contorno,
+           diventa pieno (accento) con la spunta quando il brano e' gia' in una playlist. */
+        #trackInfoRow { display:flex; align-items:center; gap:14px; width:100%; }
+        #trackInfoRow #trackInfoBlock { flex:1 1 0; min-width:0; width:auto; margin-bottom:0 !important; }
+        #npAddBtn { flex:0 0 auto; width:34px; height:34px; border-radius:50%; border:2px solid var(--text-main); color:var(--text-main); background:transparent; display:flex; align-items:center; justify-content:center; font-size:15px; transition:transform .15s ease, background-color .2s ease, border-color .2s ease, color .2s ease, opacity .2s ease; -webkit-tap-highlight-color:transparent; }
+        #npAddBtn:active { transform:scale(.88); }
+        #npAddBtn.saved { background:var(--accent); border-color:var(--accent); color:#000; }
+        #npAddBtn:disabled { opacity:.3; pointer-events:none; }
         .sbx-save-sheet { height:min(86vh, 760px); display:flex; flex-direction:column; padding-left:0; padding-right:0; position:relative; }
         .sbx-save-sheet .sleep-timer-sheet-handle { margin-bottom:10px; }
         .sbx-save-top { display:flex; justify-content:space-between; align-items:center; padding:4px 22px 0; }
@@ -2288,7 +2293,8 @@
 
             <!-- Area Controlli Inferiore -->
             <div id="sheetControls" class="w-full max-w-sm mx-auto shrink-0 pointer-events-auto">
-                <div id="trackInfoBlock" class="w-full text-left mb-5" style="overflow-x: hidden;">
+                <div id="trackInfoRow" class="mb-5">
+                <div id="trackInfoBlock" class="w-full text-left" style="overflow-x: hidden;">
                     <div id="swipeTitleContainer" class="w-full py-1 cursor-grab active:cursor-grabbing select-none" style="touch-action: none;">
                         <div class="marquee-wrapper">
                             <div id="marqueeContent" class="marquee-content font-bold">
@@ -2306,6 +2312,9 @@
                          quando il brano viene davvero da una playlist), e comunque
                          invisibile fuori dalla skin Immersive (vedi CSS). -->
                     <button id="immersivePlaylistBtn" type="button" class="text-[13px] font-bold mt-1 text-left bg-transparent border-0 p-0 cursor-pointer"></button>
+                </div>
+                <!-- "+" stile Spotify: salva il brano in riproduzione in una playlist (menu "Salvato in") -->
+                <button id="npAddBtn" type="button" title="Salva in playlist" aria-label="Salva in playlist" disabled><i class="fa-solid fa-plus"></i></button>
                 </div>
 
                 <div class="flex items-center justify-between text-[11px] mb-2 custom-text-muted font-mono px-1">
@@ -10503,18 +10512,7 @@
                         <p class="text-sm font-bold truncate ${isPlaying ? 'custom-text-accent font-black' : 'text-white'}">${escapeHtml(track.title)}</p>
                         <p class="text-xs truncate mt-1 custom-text-muted font-medium">${isNewTrack ? newBadgeHtml(newKey) : ''}${escapeHtml(track.channel)}</p>
                     </div>
-                    ${typeof sbxAddButtonHtml === 'function' ? sbxAddButtonHtml(index, track) : ''}
                 `;
-                // "+" stile Spotify: apre il menu "Salvato in" (non deve far partire il brano né la pressione prolungata)
-                const sbxAddBtn = trackRow.querySelector('.sbx-add-btn');
-                if (sbxAddBtn) {
-                    ['pointerdown', 'pointerup', 'touchstart', 'contextmenu'].forEach(ev => sbxAddBtn.addEventListener(ev, e => e.stopPropagation()));
-                    sbxAddBtn.addEventListener('click', e => {
-                        e.stopPropagation();
-                        hapticFeedback();
-                        sbxOpenSaveSheet(track);
-                    });
-                }
                 // Pressione prolungata: apre "Correggi canzone" per questo brano. Tenuta
                 // volutamente lunga (4s, non 500ms) per evitare aperture accidentali del
                 // modale di ricerca mentre si scorre/tocca la lista - qui, a differenza
@@ -11346,20 +11344,22 @@
         function countLabel(n) { return n + (n === 1 ? ' brano' : ' brani'); }
         function isSavedAnywhere(t) { return load().lists.some(function (l) { return has(l, t); }); }
 
-        /* ---------------- pulsante "+" sulle righe ---------------- */
+        /* ---------------- pulsante "+" nel Now Playing ---------------- */
+        function currentTrack() {
+            try {
+                if (typeof nowPlayingTracks === 'undefined' || typeof nowPlayingIndex === 'undefined') return null;
+                if (nowPlayingIndex < 0) return null;
+                return (nowPlayingTracks && nowPlayingTracks[nowPlayingIndex]) || null;
+            } catch (e) { return null; }
+        }
         window.sbxRefreshAddButtons = function () {
-            var o = load();
-            document.querySelectorAll('.sbx-add-btn[data-i]').forEach(function (b) {
-                var t = (typeof appState !== 'undefined') ? appState.tracks[parseInt(b.dataset.i, 10)] : null;
-                if (!t) return;
-                var saved = o.lists.some(function (l) { return has(l, t); });
-                b.classList.toggle('saved', saved);
-                b.innerHTML = '<i class="fa-solid ' + (saved ? 'fa-check' : 'fa-plus') + '"></i>';
-            });
-        };
-        window.sbxAddButtonHtml = function (index, track) {
-            var saved = isSavedAnywhere(track);
-            return '<button class="sbx-add-btn' + (saved ? ' saved' : '') + '" data-i="' + index + '" title="Salva in playlist"><i class="fa-solid ' + (saved ? 'fa-check' : 'fa-plus') + '"></i></button>';
+            var b = $('npAddBtn'); if (!b) return;
+            var t = currentTrack();
+            if (!t) { b.disabled = true; b.classList.remove('saved'); b.innerHTML = '<i class="fa-solid fa-plus"></i>'; return; }
+            var saved = isSavedAnywhere(t);
+            b.disabled = false;
+            b.classList.toggle('saved', saved);
+            b.innerHTML = '<i class="fa-solid ' + (saved ? 'fa-check' : 'fa-plus') + '"></i>';
         };
 
         /* ---------------- menu "Salvato in" ---------------- */
@@ -11463,7 +11463,7 @@
             if (!l.tracks.length) {
                 $('trackList').innerHTML = '';
                 var st = $('resultsStatusText');
-                if (st) { st.classList.remove('hidden'); st.innerText = 'Playlist vuota: tocca il + accanto a una canzone per aggiungerla.'; }
+                if (st) { st.classList.remove('hidden'); st.innerText = 'Playlist vuota: dal player tocca il + per aggiungere la canzone in riproduzione.'; }
             } else {
                 renderTracklist(0);
             }
@@ -11530,6 +11530,22 @@
         /* ---------------- collegamenti UI ---------------- */
         function init() {
             if (!$('saveSheetModal')) return;
+            var npb = $('npAddBtn');
+            if (npb) {
+                ['pointerdown', 'pointerup', 'touchstart', 'contextmenu'].forEach(function (ev) { npb.addEventListener(ev, function (e) { e.stopPropagation(); }); });
+                npb.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    var t = currentTrack(); if (!t) return;
+                    if (typeof hapticFeedback === 'function') hapticFeedback();
+                    window.sbxOpenSaveSheet(t);
+                });
+                // il titolo/artista del Now Playing cambia a ogni brano: aggiorna spunta/+ di conseguenza
+                try {
+                    var mo = new MutationObserver(function () { window.sbxRefreshAddButtons(); });
+                    ['playerTrackTitle', 'playerTrackChannel'].forEach(function (id) { var el = $(id); if (el) mo.observe(el, { childList: true, characterData: true, subtree: true }); });
+                } catch (e) {}
+                window.sbxRefreshAddButtons();
+            }
             $('saveCancelBtn').addEventListener('click', closeSheet);
             $('saveDoneTopBtn').addEventListener('click', commit);
             $('saveDoneFab').addEventListener('click', commit);
