@@ -2504,8 +2504,8 @@
                 <div class="flex items-center justify-between mb-4">
                     <span class="text-xs font-semibold text-[var(--text-main)]">Normalizza i brani</span>
                     <button id="normToggle" type="button" role="switch" aria-checked="false" aria-label="Normalizza i brani"
-                        style="width:44px;height:26px;border-radius:13px;position:relative;box-sizing:border-box;border:2px solid #fff;background:transparent;flex:none;padding:0;">
-                        <span id="normKnob" style="position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff;"></span>
+                        style="width:44px;height:26px;border-radius:13px;position:relative;box-sizing:border-box;border:2px solid #fff;background:transparent;flex:none;padding:0;overflow:hidden;">
+                        <span id="normKnob" style="position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff;box-shadow:0 0 0 0 #fff;transition:transform .25s ease,box-shadow .25s ease,background-color .25s ease;"></span>
                     </button>
                 </div>
                 <div class="flex items-center justify-between mb-2">
@@ -3686,12 +3686,11 @@
                 const on = AudioGain.norm;
                 tog.setAttribute('aria-checked', on ? 'true' : 'false');
                 // Spento: contorno bianco, pallino bianco a sinistra, spazio trasparente a destra.
-                // Acceso: sfondo bianco con un pallino "bucato" (trasparente) a destra.
-                const hole = 'radial-gradient(circle at calc(100% - 13px) 50%, transparent 8px, #000 8.5px)';
-                tog.style.background = on ? '#fff' : 'transparent';
-                tog.style.webkitMaskImage = on ? hole : 'none';
-                tog.style.maskImage = on ? hole : 'none';
-                knob.style.display = on ? 'none' : 'block';
+                // Acceso: sfondo bianco con un pallino "bucato" (trasparente) a destra. Il bianco di sfondo
+                // è l'ombra allargata del pallino (clippata dal bordo), così tutto si anima con la transizione.
+                knob.style.transform = on ? 'translateX(18px)' : 'translateX(0)';
+                knob.style.backgroundColor = on ? 'rgba(255,255,255,0)' : '#fff';
+                knob.style.boxShadow = on ? '0 0 0 24px #fff' : '0 0 0 0 #fff';
                 const st = AudioGain.step;
                 sl.value = String(st);
                 lab.textContent = '+' + (st * AudioGain.STEP_DB) + ' dB';
