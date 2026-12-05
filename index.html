@@ -2529,6 +2529,25 @@
                 <p id="bgAudioMsg" class="text-[10px] mt-2 custom-text-muted leading-snug"></p>
             </div>
 
+            <div class="mt-5 border-t border-white/5 pt-4" id="audioGainSection" style="display:none">
+                <label class="block text-xs font-bold uppercase tracking-wider custom-text-muted mb-2">Volume dei brani</label>
+                <p class="text-[10px] custom-text-muted leading-snug mb-3">YouTube regola da solo il volume di ogni brano; qui la musica arriva così com'è e alcuni brani risultano più bassi. Il cambio si sente subito, anche mentre suona.</p>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-xs font-semibold text-[var(--text-main)]">Normalizza i brani</span>
+                    <button id="normToggle" type="button" role="switch" aria-checked="true" aria-label="Normalizza i brani"
+                        style="width:42px;height:24px;border-radius:12px;position:relative;border:0;transition:background .2s;flex:none;">
+                        <span id="normKnob" style="position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:9px;background:#fff;transition:transform .2s;"></span>
+                    </button>
+                </div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold text-[var(--text-main)]">Potenziamento</span>
+                    <span id="boostLabel" class="text-xs font-bold custom-text-accent">+0 dB</span>
+                </div>
+                <input type="range" id="boostSlider" min="0" max="6" step="1" value="0" class="w-full" style="accent-color:var(--accent);">
+                <div class="flex justify-between text-[9px] custom-text-muted mt-1"><span>0</span><span>+12 dB</span></div>
+                <p class="text-[10px] custom-text-muted leading-snug mt-2">Oltre circa +6 dB i brani già forti possono distorcere.</p>
+            </div>
+
             <div class="mt-5 border-t border-white/5 pt-4" id="backupSection">
                 <label class="block text-xs font-bold uppercase tracking-wider custom-text-muted mb-2">Dati dell'app</label>
                 <p class="text-[10px] custom-text-muted leading-snug mb-3">Salva recenti, playlist e ultimo brano in un file nella cartella Download. Per ripristinarli (anche dopo aver reinstallato l'app) scegli quel file con "Importa".</p>
@@ -3223,6 +3242,9 @@
                             return {
                                 client: client.name, ua: client.ua, url: f.url, itag: f.itag,
                                 mimeType: f.mimeType.split(';')[0], bitrate: f.bitrate,
+                                loudnessDb: (typeof f.loudnessDb === 'number') ? f.loudnessDb
+                                    : ((resp.playerConfig && resp.playerConfig.audioConfig && typeof resp.playerConfig.audioConfig.loudnessDb === 'number')
+                                        ? resp.playerConfig.audioConfig.loudnessDb : null),
                                 expiresIn: Number((resp.streamingData && resp.streamingData.expiresInSeconds) || 21000),
                                 len: Number(resp && resp.videoDetails && resp.videoDetails.lengthSeconds) || 0
                             };
@@ -3652,6 +3674,33 @@
             try { localStorage.setItem(AUDIO_LOG_KEY, JSON.stringify(log)); } catch (e) {}
         }
         window.addEventListener('load', () => {
+            const sec = document.getElementById('audioGainSection');
+            const tog = document.getElementById('normToggle');
+            const knob = document.getElementById('normKnob');
+            const sl = document.getElementById('boostSlider');
+            const lab = document.getElementById('boostLabel');
+            const np = nativeHttp();
+            if (!sec || !tog || !sl || !np || !np.audioLoad) return;   // solo nell'app Android (player nativo)
+            sec.style.display = '';
+            const paint = () => {
+                const on = AudioGain.norm;
+                tog.setAttribute('aria-checked', on ? 'true' : 'false');
+                tog.style.background = on ? 'var(--accent)' : 'rgba(255,255,255,0.18)';
+                knob.style.transform = on ? 'translateX(18px)' : 'translateX(0)';
+                const st = AudioGain.step;
+                sl.value = String(st);
+                lab.textContent = '+' + (st * AudioGain.STEP_DB) + ' dB';
+            };
+            const apply = () => { try { player && player._applyGain && player._applyGain(); } catch (e) {} };
+            tog.addEventListener('click', () => { AudioGain.norm = !AudioGain.norm; paint(); apply(); });
+            sl.addEventListener('input', () => {
+                AudioGain.step = parseInt(sl.value, 10) || 0;
+                lab.textContent = '+' + (AudioGain.step * AudioGain.STEP_DB) + ' dB';
+                apply();
+            });
+            paint();
+        });
+        window.addEventListener('load', () => {
             const msg = document.getElementById('bgAudioMsg');
             const battBtn = document.getElementById('batteryExemptBtn');
             const logBtn = document.getElementById('audioLogBtn');
@@ -3679,6 +3728,26 @@
                 catch (e) { msg.textContent = 'Non riesco a copiare negli appunti.'; }
             });
         });
+
+        // Volume dei brani (solo app Android): YouTube normalizza da solo il volume di ogni brano, lo stream
+        // grezzo no. Qui: normalizzazione (usa loudnessDb dello stream: alza i brani piano fino a +6 dB e
+        // abbassa di poco quelli forti, fino a -3 dB) + potenziamento a scatti scelto in Impostazioni (0..+12 dB).
+        const AudioGain = {
+            KEY_NORM: 'sbxNormOn', KEY_BOOST: 'sbxBoostStep', STEP_DB: 2, MAX_STEP: 6,
+            get norm() { try { return localStorage.getItem(this.KEY_NORM) !== '0'; } catch (e) { return true; } },
+            set norm(v) { try { localStorage.setItem(this.KEY_NORM, v ? '1' : '0'); } catch (e) {} },
+            get step() {
+                let n = 0;
+                try { n = parseInt(localStorage.getItem(this.KEY_BOOST), 10); } catch (e) {}
+                return (n >= 0 && n <= this.MAX_STEP) ? n : 0;
+            },
+            set step(n) { try { localStorage.setItem(this.KEY_BOOST, String(n)); } catch (e) {} },
+            calc(loudDb) {
+                let g = this.step * this.STEP_DB;
+                if (this.norm && typeof loudDb === 'number' && isFinite(loudDb)) g += Math.max(-3, Math.min(6, -loudDb));
+                return Math.max(-6, Math.min(12, g));
+            }
+        };
 
         // Finto <audio> che pilota il player NATIVO di Android (MediaPlayer, vedi NativeHttpPlugin.java):
         // espone solo la parte di HTMLAudioElement che usa HybridPlayer. Gli eventi (playing, pause, ended...)
@@ -3753,6 +3822,7 @@
                 this._pos = t; this._posAt = Date.now();
                 this._call('audioSeek', { sec: t });
             }
+            setGainDb(db) { this._call('audioGain', { db: Number(db) || 0 }); }
             get volume() { return this._vol; }
             set volume(v) { this._vol = v; this._call('audioVolume', { vol: v, muted: this._muted }); }
             get muted() { return this._muted; }
@@ -3908,6 +3978,11 @@
                 }
             }
 
+            // Guadagno (normalizzazione + potenziamento) del brano corrente: solo player nativo
+            _applyGain() {
+                try { if (this.a && this.a.setGainDb) this.a.setGainDb(AudioGain.calc(this._loudDb)); } catch (e) {}
+            }
+
             // Ottiene l'URL (dal telefono nell'app, dal Worker nel browser) e lo mette nell'<audio>
             async _setSrc(id, tok, resumeAt, force) {
                 const a = this.a;
@@ -3915,8 +3990,10 @@
                 try {
                     let url;
                     let durHint = 0;
+                    let loud = null;
                     if (nativeHttp()) {
                         const info = await NR.resolve(id, this._meta(id), this._fmt(), force);
+                        loud = (info && typeof info.loudnessDb === 'number') ? info.loudnessDb : null;
                         durHint = Number(info && info.len) || 0;   // durata nota gia' dalla risoluzione: serve all'auto subito
                         url = await this._viaProxy(info);
                     } else {
@@ -3927,6 +4004,8 @@
                     a.preload = this._wantPlay ? 'auto' : 'metadata';
                     a._startAt = resumeAt > 0 ? resumeAt : 0;   // solo player nativo: parte gia' dalla posizione giusta
                     a._durHint = durHint;
+                    this._loudDb = loud;
+                    this._applyGain();
                     a.src = url;
                     a.volume = this._vol;
                     a.muted = this._muted;

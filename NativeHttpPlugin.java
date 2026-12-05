@@ -721,6 +721,47 @@ public class NativeHttpPlugin extends Plugin {
     private static boolean mpMetaSent = false;
     private static float mpVol = 1f;
     private static boolean mpMuted = false;
+    // Guadagno extra (dB) deciso dalla pagina: normalizzazione per brano + potenziamento scelto in Impostazioni.
+    // > 0 si applica con LoudnessEnhancer, < 0 abbassando il volume del player (mai oltre 1.0).
+    private static float mpGainDb = 0f;
+    private static android.media.audiofx.LoudnessEnhancer mpEnh = null;
+    private static int mpEnhSession = -1;
+
+    private static void applyExoVolume() {
+        if (exo == null) {
+            return;
+        }
+        float v = mpMuted ? 0f : mpVol;
+        if (mpGainDb < 0f) {
+            v = (float) (v * Math.pow(10.0, mpGainDb / 20.0));
+        }
+        exo.setVolume(Math.max(0f, Math.min(1f, v)));
+        applyEnhancer();
+    }
+
+    private static void applyEnhancer() {
+        try {
+            if (exo == null) {
+                return;
+            }
+            int sid = exo.getAudioSessionId();
+            int mb = mpGainDb > 0f ? Math.round(mpGainDb * 100f) : 0;
+            if (mpEnh != null && mpEnhSession != sid) {
+                try { mpEnh.release(); } catch (Exception ignored) { }
+                mpEnh = null;
+            }
+            if (mpEnh == null) {
+                if (mb == 0 || sid == androidx.media3.common.C.AUDIO_SESSION_ID_UNSET) {
+                    return;
+                }
+                mpEnh = new android.media.audiofx.LoudnessEnhancer(sid);
+                mpEnhSession = sid;
+            }
+            mpEnh.setTargetGain(mb);
+            mpEnh.setEnabled(mb > 0);
+        } catch (Exception ignored) {
+        }
+    }
     private static final Runnable mpTick = new Runnable() {
         @Override
         public void run() {
@@ -1193,11 +1234,16 @@ public class NativeHttpPlugin extends Plugin {
                 .setAudioAttributes(aa, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build();
-        exo.setVolume(mpMuted ? 0f : mpVol);
+        applyExoVolume();
         exo.setRepeatMode(androidx.media3.common.Player.REPEAT_MODE_OFF);
         mpHandler.removeCallbacks(stallCheck);
         mpHandler.postDelayed(stallCheck, 1000);
         exo.addListener(new androidx.media3.common.Player.Listener() {
+            @Override
+            public void onAudioSessionIdChanged(int audioSessionId) {
+                applyEnhancer();
+            }
+
             @Override
             public void onPlaybackStateChanged(int state) {
                 if (state == androidx.media3.common.Player.STATE_READY) {
@@ -1295,6 +1341,10 @@ public class NativeHttpPlugin extends Plugin {
                     if (m3 != null) {
                         m3.release();
                         m3 = null;
+                    }
+                    if (mpEnh != null) {
+                        try { mpEnh.release(); } catch (Exception ignored) { }
+                        mpEnh = null;
                     }
                     if (exo != null) {
                         exo.release();
@@ -1451,8 +1501,25 @@ public class NativeHttpPlugin extends Plugin {
                     mpVol = (float) Math.max(0.0, Math.min(1.0, v));
                     mpMuted = muted;
                     if (exo != null) {
-                        exo.setVolume(mpMuted ? 0f : mpVol);
+                        applyExoVolume();
                     }
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        call.resolve();
+    }
+
+    /** Guadagno in dB (normalizzazione + potenziamento): vedi mpGainDb. */
+    @PluginMethod
+    public void audioGain(PluginCall call) {
+        final double db = call.getDouble("db", 0.0);
+        mpHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    mpGainDb = (float) Math.max(-24.0, Math.min(18.0, db));
+                    applyExoVolume();
                 } catch (Exception ignored) {
                 }
             }
