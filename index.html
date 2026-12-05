@@ -2498,6 +2498,25 @@
                 <i class="fa-solid fa-equals mr-2.5 custom-text-accent"></i> Impostazioni
             </h3>
             
+            <div class="mb-1" id="audioGainSection" style="display:none">
+                <label class="block text-xs font-bold uppercase tracking-wider custom-text-muted mb-2">Volume dei brani</label>
+                <p class="text-[10px] custom-text-muted leading-snug mb-3">YouTube regola da solo il volume di ogni brano; qui la musica arriva così com'è e alcuni brani risultano più bassi. Il cambio si sente subito, anche mentre suona.</p>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-xs font-semibold text-[var(--text-main)]">Normalizza i brani</span>
+                    <button id="normToggle" type="button" role="switch" aria-checked="false" aria-label="Normalizza i brani"
+                        style="width:44px;height:26px;border-radius:13px;position:relative;box-sizing:border-box;border:2px solid #fff;background:transparent;flex:none;padding:0;">
+                        <span id="normKnob" style="position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff;"></span>
+                    </button>
+                </div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold text-[var(--text-main)]">Potenziamento</span>
+                    <span id="boostLabel" class="text-xs font-bold custom-text-accent">+0 dB</span>
+                </div>
+                <input type="range" id="boostSlider" min="0" max="6" step="1" value="0" class="w-full" style="accent-color:var(--accent);">
+                <div class="flex justify-between text-[9px] custom-text-muted mt-1"><span>0</span><span>+12 dB</span></div>
+                <p class="text-[10px] custom-text-muted leading-snug mt-2">Oltre circa +6 dB i brani già forti possono distorcere.</p>
+            </div>
+
             <div class="mb-2" id="searchServiceSection" style="display:none">
                 <div class="flex items-center justify-between mb-2">
                     <label class="block text-xs font-bold uppercase tracking-wider custom-text-muted">Servizio di ricerca</label>
@@ -2527,25 +2546,6 @@
                 <button id="overlayBtn" type="button" class="font-bold text-xs px-4 py-2 rounded-xl active:scale-95 transition-all custom-bg-accent" style="color:#1a1305;">Consenti avvio dall'auto</button>
                 <p id="overlayMsg" class="text-[10px] mt-2 custom-text-muted leading-snug"></p>
                 <p id="bgAudioMsg" class="text-[10px] mt-2 custom-text-muted leading-snug"></p>
-            </div>
-
-            <div class="mt-5 border-t border-white/5 pt-4" id="audioGainSection" style="display:none">
-                <label class="block text-xs font-bold uppercase tracking-wider custom-text-muted mb-2">Volume dei brani</label>
-                <p class="text-[10px] custom-text-muted leading-snug mb-3">YouTube regola da solo il volume di ogni brano; qui la musica arriva così com'è e alcuni brani risultano più bassi. Il cambio si sente subito, anche mentre suona.</p>
-                <div class="flex items-center justify-between mb-4">
-                    <span class="text-xs font-semibold text-[var(--text-main)]">Normalizza i brani</span>
-                    <button id="normToggle" type="button" role="switch" aria-checked="true" aria-label="Normalizza i brani"
-                        style="width:42px;height:24px;border-radius:12px;position:relative;border:0;transition:background .2s;flex:none;">
-                        <span id="normKnob" style="position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:9px;background:#fff;transition:transform .2s;"></span>
-                    </button>
-                </div>
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-xs font-semibold text-[var(--text-main)]">Potenziamento</span>
-                    <span id="boostLabel" class="text-xs font-bold custom-text-accent">+0 dB</span>
-                </div>
-                <input type="range" id="boostSlider" min="0" max="6" step="1" value="0" class="w-full" style="accent-color:var(--accent);">
-                <div class="flex justify-between text-[9px] custom-text-muted mt-1"><span>0</span><span>+12 dB</span></div>
-                <p class="text-[10px] custom-text-muted leading-snug mt-2">Oltre circa +6 dB i brani già forti possono distorcere.</p>
             </div>
 
             <div class="mt-5 border-t border-white/5 pt-4" id="backupSection">
@@ -3685,8 +3685,13 @@
             const paint = () => {
                 const on = AudioGain.norm;
                 tog.setAttribute('aria-checked', on ? 'true' : 'false');
-                tog.style.background = on ? 'var(--accent)' : 'rgba(255,255,255,0.18)';
-                knob.style.transform = on ? 'translateX(18px)' : 'translateX(0)';
+                // Spento: contorno bianco, pallino bianco a sinistra, spazio trasparente a destra.
+                // Acceso: sfondo bianco con un pallino "bucato" (trasparente) a destra.
+                const hole = 'radial-gradient(circle at calc(100% - 13px) 50%, transparent 8px, #000 8.5px)';
+                tog.style.background = on ? '#fff' : 'transparent';
+                tog.style.webkitMaskImage = on ? hole : 'none';
+                tog.style.maskImage = on ? hole : 'none';
+                knob.style.display = on ? 'none' : 'block';
                 const st = AudioGain.step;
                 sl.value = String(st);
                 lab.textContent = '+' + (st * AudioGain.STEP_DB) + ' dB';
@@ -3734,7 +3739,7 @@
         // abbassa di poco quelli forti, fino a -3 dB) + potenziamento a scatti scelto in Impostazioni (0..+12 dB).
         const AudioGain = {
             KEY_NORM: 'sbxNormOn', KEY_BOOST: 'sbxBoostStep', STEP_DB: 2, MAX_STEP: 6,
-            get norm() { try { return localStorage.getItem(this.KEY_NORM) !== '0'; } catch (e) { return true; } },
+            get norm() { try { return localStorage.getItem(this.KEY_NORM) === '1'; } catch (e) { return false; } },
             set norm(v) { try { localStorage.setItem(this.KEY_NORM, v ? '1' : '0'); } catch (e) {} },
             get step() {
                 let n = 0;
@@ -4330,7 +4335,8 @@
         // browser: normale download). Importa: si sceglie il file con il selettore di sistema.
         // Solo i dati "veri" dell'utente; le cache (ricerche, testi, classifiche) si rigenerano da sole.
         const BACKUP_KEYS = ['sbixify_recent', 'sbixify_recent_playlists', 'sbixify_recent_tracks',
-                             'sbixify_repeat_enabled', 'sbixify_last_playback', 'sbixify_last_pos', 'sbixify_playlist_resume'];
+                             'sbixify_repeat_enabled', 'sbixify_last_playback', 'sbixify_last_pos', 'sbixify_playlist_resume',
+                             'sbxNormOn', 'sbxBoostStep'];
         window.addEventListener('load', () => {
             const msg = document.getElementById('backupMsg');
             const fileInput = document.getElementById('backupFile');
