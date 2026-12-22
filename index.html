@@ -5509,7 +5509,11 @@
                 const data = await youtubeSearch({ q: query, maxResults: 25 });
                 if (myToken !== inlineSearchToken) return;
 
-                if (!data || !data.items || data.items.length === 0) {
+                if (!data) {
+                    searchSuggestionsEl.innerHTML = '<div class="suggest-empty">Ricerca YouTube non riuscita. Riprova.</div>';
+                    return;
+                }
+                if (!data.items || data.items.length === 0) {
                     searchSuggestionsEl.innerHTML = '<div class="suggest-empty">Nessun risultato.</div>';
                     return;
                 }
@@ -8231,7 +8235,7 @@
 
         async function chartsWorkerFetch(path) {
             const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 10000);
+            const timer = setTimeout(() => controller.abort(), 20000);
             try {
                 const res = await fetch(`${CHARTS_WORKER_URL}${path}`, { signal: controller.signal });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
