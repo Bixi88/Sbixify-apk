@@ -5087,6 +5087,16 @@
                     lyricsOffsetModalEl.classList.remove('active');
                     handled = true;
                 }
+                // Tendina risultati/suggerimenti ricerca aperta in home: swipe/tasto
+                // indietro la chiude e torna alla home normale, senza uscire dall'app
+                // e senza lasciare il testo cercato nella barra.
+                const searchSuggestionsBackEl = document.getElementById('searchSuggestions');
+                if (!handled && searchSuggestionsBackEl && !searchSuggestionsBackEl.classList.contains('hidden')) {
+                    hideSearchSuggestions();
+                    searchInput.value = '';
+                    searchInput.blur();
+                    handled = true;
+                }
                 if (!handled && nowPlayingSheet.classList.contains('expanded')) {
                     // Sempre con l'animazione "scorre verso il basso", anche se il back arriva da
                     // un gesto di sistema e non da un trascinamento o dal pulsante dell'app.
