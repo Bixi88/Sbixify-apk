@@ -21,6 +21,9 @@ import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -63,6 +66,8 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URL;
 import java.net.URLDecoder;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.UUID;
@@ -2077,6 +2082,318 @@ public class NativeHttpPlugin extends Plugin {
             }
             nm.notify(7701, b.build());
         } catch (Exception ignored) {
+        }
+    }
+
+
+    // ------------------------------------------------------------------ download MP3 (LAME)
+
+    private static final boolean LAME_LOADED;
+    static {
+        boolean ok = false;
+        try { System.loadLibrary("sbixifylame"); ok = true; } catch (Throwable ignored) {}
+        LAME_LOADED = ok;
+    }
+    private native long lameInit(int sampleRate, int channels);
+    private native byte[] lameEncode(long handle, short[] pcmInterleaved, int frames);
+    private native byte[] lameFlush(long handle);
+    private native void lameClose(long handle);
+
+    /**
+     * Scarica la traccia audio gia' risolta dalla pagina, la decodifica sul telefono
+     * (MediaCodec: AAC/Opus -> PCM) e la codifica in MP3 VBR qualita' massima con LAME,
+     * con tag ID3 (titolo, artista, album, copertina) in Download/Sbixify[/cartella].
+     */
+    @PluginMethod
+    public void downloadMp3(final PluginCall call) {
+        final String url = call.getString("url", "");
+        if (!url.startsWith("https://")) { call.reject("indirizzo audio non valido"); return; }
+        if (!LAME_LOADED) { call.reject("motore MP3 non disponibile in questa build"); return; }
+        final String userAgent = call.getString("userAgent", "Mozilla/5.0");
+        final String title = call.getString("title", "Senza titolo");
+        final String artist = call.getString("artist", "");
+        final String album = call.getString("album", "");
+        final String artwork = call.getString("artwork", "");
+        final String folder = call.getString("folder", "");
+        final int trackNumber = call.getInt("trackNumber", 0);
+        new Thread(() -> {
+            File source = null;
+            try {
+                source = File.createTempFile("sbixify-audio-", ".tmp", getContext().getCacheDir());
+                downloadAudioSource(url, userAgent, source);
+                String filename = mp3Filename(artist, title);
+                saveMp3ToDownloads(source, filename, folder, title, artist, album, artwork, trackNumber);
+                JSObject res = new JSObject();
+                res.put("filename", filename);
+                res.put("folder", folder == null || folder.isEmpty() ? "Download/Sbixify" : "Download/Sbixify/" + safePathPart(folder));
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject(e.getMessage() == null ? "download MP3 fallito" : e.getMessage());
+            } finally {
+                if (source != null) { try { source.delete(); } catch (Exception ignored) {} }
+            }
+        }, "sbixify-mp3-download").start();
+    }
+
+    private void downloadAudioSource(String url, String userAgent, File out) throws IOException {
+        long total = -1;
+        long offset = 0;
+        try (FileOutputStream fos = new FileOutputStream(out)) {
+            while (total < 0 || offset < total) {
+                long end = offset + CHUNK - 1;
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(30000);
+                c.setRequestProperty("User-Agent", userAgent);
+                c.setRequestProperty("Range", "bytes=" + offset + "-" + end);
+                int status = c.getResponseCode();
+                if (status == 200) {
+                    try (InputStream in = c.getInputStream()) { copyStream(in, fos); }
+                    c.disconnect();
+                    break;
+                }
+                if (status != 206) { c.disconnect(); throw new IOException("download audio HTTP " + status); }
+                String range = c.getHeaderField("Content-Range");
+                if (range != null && range.contains("/")) {
+                    try { total = Long.parseLong(range.substring(range.lastIndexOf('/') + 1).trim()); } catch (Exception ignored) {}
+                }
+                long written;
+                try (InputStream in = c.getInputStream()) { written = copyStream(in, fos); }
+                c.disconnect();
+                if (written <= 0) break;
+                offset += written;
+                if (total < 0 && written < CHUNK) break;
+            }
+        }
+        if (out.length() < 1024) throw new IOException("traccia audio vuota o non scaricabile");
+    }
+
+    private long copyStream(InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[64 * 1024];
+        long total = 0;
+        int n;
+        while ((n = in.read(buf)) != -1) { out.write(buf, 0, n); total += n; }
+        return total;
+    }
+
+    private String safePathPart(String value) {
+        String v = value == null ? "" : value.replaceAll("[\\\\/:*?\"<>|]", " ").replaceAll("\\s+", " ").trim();
+        if (v.length() > 80) v = v.substring(0, 80).trim();
+        return v.isEmpty() ? "Playlist" : v;
+    }
+
+    private String mp3Filename(String artist, String title) {
+        String base = (artist == null || artist.trim().isEmpty() ? title : artist.trim() + " - " + title.trim());
+        base = base.replaceAll("[\\\\/:*?\"<>|]", " ").replaceAll("\\s+", " ").trim();
+        if (base.length() > 120) base = base.substring(0, 120).trim();
+        if (base.isEmpty()) base = "Canzone";
+        return base + ".mp3";
+    }
+
+    private void saveMp3ToDownloads(File source, String filename, String folder, String title,
+                                    String artist, String album, String artwork, int trackNumber) throws IOException {
+        String relative = Environment.DIRECTORY_DOWNLOADS + "/Sbixify" +
+                (folder == null || folder.trim().isEmpty() ? "" : "/" + safePathPart(folder));
+        Uri itemUri = null;
+        OutputStream out = null;
+        File legacyFile = null;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, filename);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg");
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, relative);
+                v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                ContentResolver cr = getContext().getContentResolver();
+                itemUri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (itemUri == null) throw new IOException("impossibile creare il file MP3 in Download");
+                out = cr.openOutputStream(itemUri);
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "Sbixify" + (folder == null || folder.trim().isEmpty() ? "" : "/" + safePathPart(folder)));
+                if (!dir.exists()) dir.mkdirs();
+                legacyFile = new File(dir, filename);
+                out = new FileOutputStream(legacyFile);
+            }
+            if (out == null) throw new IOException("impossibile scrivere il file MP3");
+            try (BufferedOutputStream bos = new BufferedOutputStream(out)) {
+                writeId3(bos, title, artist, album, artwork, trackNumber);
+                transcodeToMp3(source, bos);
+            }
+            out = null;
+            if (itemUri != null && Build.VERSION.SDK_INT >= 29) {
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                getContext().getContentResolver().update(itemUri, done, null, null);
+            }
+        } catch (IOException | RuntimeException e) {
+            try { if (out != null) out.close(); } catch (Exception ignored) {}
+            try { if (itemUri != null) getContext().getContentResolver().delete(itemUri, null, null); } catch (Exception ignored) {}
+            try { if (legacyFile != null) legacyFile.delete(); } catch (Exception ignored) {}
+            if (e instanceof IOException) throw (IOException) e;
+            throw new IOException(String.valueOf(e.getMessage()));
+        }
+    }
+
+    private void transcodeToMp3(File source, OutputStream out) throws IOException {
+        MediaExtractor extractor = new MediaExtractor();
+        MediaCodec codec = null;
+        long lame = 0;
+        try {
+            extractor.setDataSource(source.getAbsolutePath());
+            int track = -1;
+            MediaFormat format = null;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat f = extractor.getTrackFormat(i);
+                String mime = f.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) { track = i; format = f; break; }
+            }
+            if (track < 0 || format == null) throw new IOException("nessuna traccia audio nel file scaricato");
+            extractor.selectTrack(track);
+            String mime = format.getString(MediaFormat.KEY_MIME);
+            codec = MediaCodec.createDecoderByType(mime);
+            codec.configure(format, null, null, 0);
+            codec.start();
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            boolean inputDone = false;
+            boolean outputDone = false;
+            int sampleRate = format.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? format.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100;
+            int channels = format.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2;
+            int pcmEncoding = 2; // PCM 16 bit
+            long framesWritten = 0;
+            while (!outputDone) {
+                if (!inputDone) {
+                    int inIndex = codec.dequeueInputBuffer(10000);
+                    if (inIndex >= 0) {
+                        ByteBuffer in = codec.getInputBuffer(inIndex);
+                        int size = in == null ? -1 : extractor.readSampleData(in, 0);
+                        if (size < 0) {
+                            codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            inputDone = true;
+                        } else {
+                            codec.queueInputBuffer(inIndex, 0, size, extractor.getSampleTime(), 0);
+                            extractor.advance();
+                        }
+                    }
+                }
+                int outIndex = codec.dequeueOutputBuffer(info, 10000);
+                if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    MediaFormat of = codec.getOutputFormat();
+                    if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                    if (of.containsKey("pcm-encoding")) pcmEncoding = of.getInteger("pcm-encoding");
+                } else if (outIndex >= 0) {
+                    ByteBuffer buffer = codec.getOutputBuffer(outIndex);
+                    if (buffer != null && info.size > 0) {
+                        buffer.position(info.offset);
+                        buffer.limit(info.offset + info.size);
+                        buffer.order(ByteOrder.LITTLE_ENDIAN);
+                        int bytesPerSample = pcmEncoding == 4 ? 4 : 2;
+                        int frames = info.size / (bytesPerSample * Math.max(1, channels));
+                        if (frames > 0) {
+                            if (lame == 0) {
+                                lame = lameInit(sampleRate, channels);
+                                if (lame == 0) throw new IOException("inizializzazione LAME fallita");
+                            }
+                            short[] pcm = new short[frames * channels];
+                            for (int i = 0; i < pcm.length; i++) {
+                                if (pcmEncoding == 4) {
+                                    float f = buffer.getFloat();
+                                    f = Math.max(-1f, Math.min(1f, f));
+                                    pcm[i] = (short) Math.round(f * 32767f);
+                                } else {
+                                    pcm[i] = buffer.getShort();
+                                }
+                            }
+                            byte[] mp3 = lameEncode(lame, pcm, frames);
+                            if (mp3 == null) throw new IOException("codifica MP3 fallita");
+                            if (mp3.length > 0) out.write(mp3);
+                            framesWritten += frames;
+                        }
+                    }
+                    codec.releaseOutputBuffer(outIndex, false);
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true;
+                }
+            }
+            if (lame != 0) {
+                byte[] tail = lameFlush(lame);
+                if (tail != null && tail.length > 0) out.write(tail);
+            }
+            if (framesWritten <= 0) throw new IOException("decodifica audio senza campioni");
+        } finally {
+            if (lame != 0) { try { lameClose(lame); } catch (Throwable ignored) {} }
+            if (codec != null) { try { codec.stop(); } catch (Exception ignored) {} try { codec.release(); } catch (Exception ignored) {} }
+            extractor.release();
+        }
+    }
+
+    private void writeId3(OutputStream out, String title, String artist, String album,
+                          String artwork, int trackNumber) throws IOException {
+        ByteArrayOutputStream frames = new ByteArrayOutputStream();
+        writeTextFrame(frames, "TIT2", title);
+        writeTextFrame(frames, "TPE1", artist);
+        writeTextFrame(frames, "TALB", album);
+        if (trackNumber > 0) writeTextFrame(frames, "TRCK", String.valueOf(trackNumber));
+        byte[] cover = downloadCover(artwork);
+        if (cover != null && cover.length > 0) {
+            String mime = cover.length > 3 && (cover[0] & 0xff) == 0x89 && cover[1] == 'P' ? "image/png" : "image/jpeg";
+            ByteArrayOutputStream apic = new ByteArrayOutputStream();
+            apic.write(0);
+            apic.write(mime.getBytes(StandardCharsets.ISO_8859_1));
+            apic.write(0);
+            apic.write(3); // copertina frontale
+            apic.write(0); // descrizione vuota
+            apic.write(cover);
+            writeFrame(frames, "APIC", apic.toByteArray());
+        }
+        byte[] body = frames.toByteArray();
+        out.write(new byte[]{'I', 'D', '3', 3, 0, 0,
+                (byte) ((body.length >> 21) & 0x7f), (byte) ((body.length >> 14) & 0x7f),
+                (byte) ((body.length >> 7) & 0x7f), (byte) (body.length & 0x7f)});
+        out.write(body);
+    }
+
+    private void writeTextFrame(ByteArrayOutputStream frames, String id, String value) throws IOException {
+        if (value == null || value.trim().isEmpty()) return;
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        data.write(1); // UTF-16 con BOM
+        data.write(0xff); data.write(0xfe);
+        data.write(value.trim().getBytes(StandardCharsets.UTF_16LE));
+        writeFrame(frames, id, data.toByteArray());
+    }
+
+    private void writeFrame(ByteArrayOutputStream frames, String id, byte[] data) throws IOException {
+        frames.write(id.getBytes(StandardCharsets.ISO_8859_1));
+        frames.write((data.length >> 24) & 0xff);
+        frames.write((data.length >> 16) & 0xff);
+        frames.write((data.length >> 8) & 0xff);
+        frames.write(data.length & 0xff);
+        frames.write(0); frames.write(0);
+        frames.write(data);
+    }
+
+    private byte[] downloadCover(String artwork) {
+        if (artwork == null || !artwork.startsWith("http")) return null;
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(artwork).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0");
+            if (c.getResponseCode() != 200) return null;
+            try (InputStream in = c.getInputStream(); ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[32 * 1024];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    bos.write(buf, 0, n);
+                    if (bos.size() > 5 * 1024 * 1024) return null;
+                }
+                return bos.toByteArray();
+            }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
         }
     }
 

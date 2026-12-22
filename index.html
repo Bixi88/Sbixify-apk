@@ -1040,7 +1040,19 @@
            stacking tra contenitori con overflow diversi. I due elementi vuoti che
            c'erano prima nell'HTML sono stati rimossi, non servono più. */
         .results-header .back-btn { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); flex:0 0 auto; }
-        .results-header .rt { font-size:16px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; color: var(--accent); }
+        .results-header .rt { font-size:16px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; min-width:0; color: var(--accent); }
+        .results-header { gap:8px; }
+        #downloadConfirmModal { position:fixed; inset:0; z-index:220; display:none; align-items:center; justify-content:center; padding:24px; background:rgba(0,0,0,.55); }
+        #downloadConfirmModal.active { display:flex; }
+        .download-confirm-card { width:min(360px,100%); border-radius:22px; padding:22px; background:var(--bg-card); color:var(--text-main); box-shadow:0 24px 60px rgba(0,0,0,.5); }
+        .download-confirm-card h3 { font-size:19px; font-weight:800; margin:0 0 8px; }
+        .download-confirm-card p { font-size:13px; line-height:1.45; color:var(--text-muted); margin:0 0 20px; overflow-wrap:anywhere; }
+        .download-confirm-actions { display:flex; justify-content:flex-end; gap:10px; }
+        .download-confirm-actions button { border-radius:999px; padding:10px 18px; font-size:13px; font-weight:800; }
+        #downloadConfirmCancel { color:var(--text-muted); background:rgba(255,255,255,.06); }
+        #downloadConfirmOk { color:#111; background:var(--accent); }
+        #downloadProgress { position:fixed; left:50%; bottom:calc(118px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); z-index:210; display:none; max-width:calc(100vw - 32px); padding:10px 16px; border-radius:999px; background:rgba(20,20,22,.94); color:#fff; font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-shadow:0 12px 32px rgba(0,0,0,.45); }
+        #downloadProgress.active { display:block; }
         .results-header .refresh-btn { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); flex:0 0 auto; font-size:13px; opacity:.85; }
         .results-header .refresh-btn:active { transform:scale(0.9); }
 
@@ -2139,6 +2151,9 @@
                         <button id="renamePlaylistBtn" class="hidden refresh-btn" title="Rinomina playlist">
                             <i class="fa-solid fa-pen"></i>
                         </button>
+                        <button id="downloadPlaylistBtn" class="refresh-btn" title="Scarica playlist in MP3">
+                            <i class="fa-solid fa-download"></i>
+                        </button>
                         <button id="refreshPlaylistBtn" class="hidden refresh-btn" title="Aggiorna playlist (ricarica da Spotify, salta la cache)">
                             <i class="fa-solid fa-rotate"></i>
                         </button>
@@ -2489,6 +2504,18 @@
             </div>
         </div>
     </div>
+
+    <div id="downloadConfirmModal" role="dialog" aria-modal="true">
+        <div class="download-confirm-card">
+            <h3 id="downloadConfirmTitle">Scarica canzone?</h3>
+            <p id="downloadConfirmText"></p>
+            <div class="download-confirm-actions">
+                <button id="downloadConfirmCancel" type="button">Annulla</button>
+                <button id="downloadConfirmOk" type="button">Scarica</button>
+            </div>
+        </div>
+    </div>
+    <div id="downloadProgress"></div>
 
     <!-- Modal Impostazioni -->
     <div id="updatePopup" role="dialog" aria-modal="true">
@@ -3218,6 +3245,10 @@
                 const formats = ((resp && resp.streamingData && resp.streamingData.adaptiveFormats) || [])
                     .filter((f) => f.mimeType && f.mimeType.startsWith('audio/') && f.url);
                 if (!formats.length) return null;
+                if (fmt === 'best') {
+                    formats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+                    return formats[0];
+                }
                 const ok = formats.filter((f) => (f.bitrate || 0) <= 170000);
                 const pool = ok.length ? ok : formats;
                 const prefer = fmt === 'm4a' ? 'audio/mp4' : 'audio/webm';
@@ -5846,6 +5877,23 @@
                 if (currentListSource === 'spotify' && currentLoadedKey && currentLoadedKey.startsWith('playlist:')) {
                     openPlaylistByUrl(currentLoadedKey.slice('playlist:'.length), true);
                 }
+            });
+            document.getElementById('downloadPlaylistBtn').addEventListener('click', () => {
+                const count = (appState.tracks || []).length;
+                if (!count) { showToast('Nessuna canzone da scaricare'); return; }
+                openDownloadConfirm('playlist',
+                    `${currentLoadedTitle || 'Playlist'} — ${count} canzoni.
+MP3 con titolo, artista e copertina, in Download/Sbixify.`,
+                    () => runPlaylistMp3Download());
+            });
+            document.getElementById('downloadConfirmCancel').addEventListener('click', closeDownloadConfirm);
+            document.getElementById('downloadConfirmModal').addEventListener('click', (e) => {
+                if (e.target.id === 'downloadConfirmModal') closeDownloadConfirm();
+            });
+            document.getElementById('downloadConfirmOk').addEventListener('click', () => {
+                const action = pendingDownloadAction;
+                closeDownloadConfirm();
+                if (action) action();
             });
 
             // --- SWIPE (destra -> sinistra) SULLA VISTA PLAYLIST PER RIAPRIRE LA LISTA CANZONI ATTIVA ---
@@ -8742,36 +8790,116 @@
             return result;
         }
 
-        async function redirectToDownload() {
+        let pendingDownloadAction = null;
+        let mp3DownloadBusy = false;
+
+        function openDownloadConfirm(kind, detail, action) {
+            const modal = document.getElementById('downloadConfirmModal');
+            document.getElementById('downloadConfirmTitle').textContent =
+                kind === 'playlist' ? 'Scarica playlist?' : 'Scarica canzone?';
+            document.getElementById('downloadConfirmText').textContent = detail;
+            pendingDownloadAction = action;
+            modal.classList.add('active');
+        }
+
+        function closeDownloadConfirm() {
+            document.getElementById('downloadConfirmModal')?.classList.remove('active');
+            pendingDownloadAction = null;
+        }
+
+        function setDownloadProgress(text) {
+            const el = document.getElementById('downloadProgress');
+            if (!el) return;
+            if (text) {
+                el.textContent = text;
+                el.classList.add('active');
+            } else {
+                el.classList.remove('active');
+                el.textContent = '';
+            }
+        }
+
+        async function downloadTrackMp3(track, index, folder, album, trackNumber) {
+            const np = nativeHttp();
+            if (!np || !np.downloadMp3) throw new Error('download MP3 disponibile solo nell’app Android aggiornata');
+            if (!track.id) {
+                const ok = await resolveYoutubeIdForTrack(track, index, false, true);
+                if (!ok || !track.id) throw new Error('video YouTube non trovato');
+            }
+            const meta = { title: track.title || '', artist: track.channel || '' };
+            const artwork = track.thumbnail || `https://img.youtube.com/vi/${track.id}/hqdefault.jpg`;
+            const attempt = async (fmt) => {
+                const info = await NR.resolve(track.id, meta, fmt, false);
+                return np.downloadMp3({
+                    url: info.url,
+                    userAgent: info.ua || NR.UA_WEB,
+                    title: track.title || 'Senza titolo',
+                    artist: track.channel || '',
+                    album: album || '',
+                    artwork: artwork,
+                    folder: folder || '',
+                    trackNumber: trackNumber || 0
+                });
+            };
+            try {
+                return await attempt('best');
+            } catch (err) {
+                // Se la migliore traccia (di solito Opus) non si decodifica sul telefono,
+                // ripiega sulla AAC/M4A, che Android decodifica sempre.
+                return attempt('m4a');
+            }
+        }
+
+        async function runSingleMp3Download(track) {
+            if (mp3DownloadBusy) { showToast('Download già in corso'); return; }
+            mp3DownloadBusy = true;
+            setDownloadProgress(`Scarico MP3: ${track.title}`);
+            try {
+                const res = await downloadTrackMp3(track, nowPlayingIndex, '', nowPlayingListTitle || currentLoadedTitle || '', 0);
+                showToast(`MP3 salvato in ${res.folder || 'Download/Sbixify'}`);
+            } catch (err) {
+                showToast('Download MP3 fallito: ' + String((err && err.message) || err).slice(0, 90));
+            } finally {
+                mp3DownloadBusy = false;
+                setDownloadProgress('');
+            }
+        }
+
+        async function runPlaylistMp3Download() {
+            if (mp3DownloadBusy) { showToast('Download già in corso'); return; }
+            const tracks = [...(appState.tracks || [])];
+            if (!tracks.length) { showToast('Nessuna canzone da scaricare'); return; }
+            const playlistTitle = currentLoadedTitle || 'Playlist';
+            mp3DownloadBusy = true;
+            let done = 0;
+            let failed = 0;
+            try {
+                for (let i = 0; i < tracks.length; i++) {
+                    setDownloadProgress(`Playlist MP3 ${i + 1}/${tracks.length}: ${tracks[i].title}`);
+                    try {
+                        await downloadTrackMp3(tracks[i], i, playlistTitle, playlistTitle, i + 1);
+                        done++;
+                    } catch (err) {
+                        failed++;
+                        console.warn('Download MP3 fallito', tracks[i].title, err);
+                    }
+                }
+                showToast(failed
+                    ? `Playlist scaricata: ${done} MP3, ${failed} falliti`
+                    : `Playlist scaricata: ${done} MP3 in Download/Sbixify`);
+            } finally {
+                mp3DownloadBusy = false;
+                setDownloadProgress('');
+            }
+        }
+
+        function redirectToDownload() {
             if (nowPlayingIndex === -1) return;
             const currentTrack = nowPlayingTracks[nowPlayingIndex];
-            if (!currentTrack || !currentTrack.id) return;
-            
-            const youtubeUrl = `https://www.youtube.com/watch?v=${currentTrack.id}`;
-            let copied = false;
-            
-            try {
-                await navigator.clipboard.writeText(youtubeUrl);
-                copied = true;
-            } catch (err) {
-                try {
-                    const ta = document.createElement('textarea');
-                    ta.value = youtubeUrl;
-                    ta.setAttribute('readonly', '');
-                    ta.style.position = 'fixed';
-                    ta.style.opacity = '0';
-                    document.body.appendChild(ta);
-                    ta.select();
-                    copied = document.execCommand('copy');
-                    ta.remove();
-                } catch (e2) { copied = false; }
-            }
-            
-            if (!copied) {
-                showToast("Impossibile copiare il link");
-            } else if (!(await systemShowsCopyToast())) {
-                showToast("Link copiato!");
-            }
+            if (!currentTrack) return;
+            openDownloadConfirm('song',
+                `${currentTrack.title}${currentTrack.channel ? ' — ' + currentTrack.channel : ''}\nMP3 con titolo, artista e copertina, in Download/Sbixify.`,
+                () => runSingleMp3Download(currentTrack));
         }
 
         function decodeHtmlEntities(text) {
