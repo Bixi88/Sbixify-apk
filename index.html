@@ -1055,8 +1055,14 @@
            margin negativo altrove, spinge naturalmente in basso anche tutto quello che
            segue nel flusso (griglia playlist, canzoni), niente altro da ritoccare. */
         .home-header + .quick-eyebrow { padding-top: 34px; }
-        .quick-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px 9px; padding:14px 9px 20px; justify-items:center; transform: translateZ(0); }
-        .qcard { display:flex; flex-direction:column; align-items:center; gap:9px; cursor:pointer; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; width:100%; min-width:0; }
+        .quick-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px 9px; padding:14px 9px 20px; justify-items:center; transform: translateZ(0); position:relative; }
+        .qcard { display:flex; flex-direction:column; align-items:center; gap:9px; cursor:pointer; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; width:100%; min-width:0; touch-action:pan-y; transition:transform .22s ease, opacity .2s ease, filter .2s ease; }
+        .qcard.drag-ready { touch-action:none; }
+        .quick-grid.reordering .qcard:not(.dragging) { opacity:.38; filter:blur(1.6px) brightness(.65); }
+        .qcard.dragging { z-index:20; transition:none; opacity:1; filter:none; }
+        .qcard.dragging .circle { box-shadow:0 18px 34px -10px rgba(0,0,0,.75); }
+        .qcard.pinned .circle { box-shadow:0 0 0 3px #111, 0 0 0 6px #fff, 0 10px 22px -8px rgba(0,0,0,.5); }
+        .qcard-slot-ghost { position:absolute; border:2px dashed rgba(255,255,255,.55); background:rgba(255,255,255,.07); border-radius:50%; pointer-events:none; z-index:0; transition:left .22s ease, top .22s ease; }
         .qcard * { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
         .qcard:active { transform:scale(0.96); }
         .qcard { position:relative; }
@@ -1146,7 +1152,6 @@
            pin di una card già pinnata resta SEMPRE visibile, non solo durante il long
            press: è l'indicatore permanente di stato, non solo un'azione. Il cancella
            continua a comparire solo in .show-delete. */
-        .qcard.pinned .qcard-pin { opacity: 1; transform: scale(1) rotate(-25deg); pointer-events: auto; }
         /* Contorno sottile sul solo glifo (stesso trucco -webkit-text-stroke già usato
            per il logo/mag-btn qui sopra), non un bordo sul pulsante: serve solo a dare
            un po' di peso/leggibilità all'icona ora che non ha più il cerchio dietro.
@@ -7970,36 +7975,141 @@
             try { repairYtmArtworks(items); } catch (e) {}
 
             const LONG_PRESS_MS = 500;
-            grid.querySelectorAll('.qcard').forEach(card => {
+            const allCards = [...grid.querySelectorAll('.qcard')];
+            allCards.forEach(card => {
                 const idx = parseInt(card.dataset.index, 10);
                 let pressTimer = null;
                 let longPressFired = false;
+                let dragReady = false;
+                let dragging = false;
+                let dragMoved = false;
+                let startX = 0, startY = 0;
+                let slots = [];
+                let targetIdx = idx;
+                let ghost = null;
+                const pinnedCount = items.filter(it => it.pinned).length;
+                const groupStart = items[idx]?.pinned ? 0 : pinnedCount;
+                const groupEnd = items[idx]?.pinned ? pinnedCount - 1 : items.length - 1;
 
-                const startPress = () => {
+                const cleanupDragVisuals = () => {
+                    grid.classList.remove('reordering');
+                    card.classList.remove('dragging', 'drag-ready');
+                    card.style.transform = '';
+                    allCards.forEach(c => { if (c !== card) c.style.transform = ''; });
+                    if (ghost) { ghost.remove(); ghost = null; }
+                    dragReady = false;
+                    dragging = false;
+                };
+
+                const beginDrag = () => {
+                    dragging = true;
+                    dragMoved = true;
+                    slots = allCards.map(c => ({ left: c.offsetLeft, top: c.offsetTop, width: c.offsetWidth, height: c.offsetHeight }));
+                    grid.classList.add('reordering');
+                    card.classList.add('dragging');
+                    const circle = card.querySelector('.circle');
+                    ghost = document.createElement('div');
+                    ghost.className = 'qcard-slot-ghost';
+                    ghost.style.width = circle.offsetWidth + 'px';
+                    ghost.style.height = circle.offsetHeight + 'px';
+                    ghost.style.left = slots[idx].left + 'px';
+                    ghost.style.top = slots[idx].top + 'px';
+                    grid.appendChild(ghost);
+                };
+
+                const updateDrag = (e) => {
+                    const dx = e.clientX - startX;
+                    const dy = e.clientY - startY;
+                    if (!dragging) {
+                        if (Math.hypot(dx, dy) < 8) return;
+                        beginDrag();
+                    }
+                    card.style.transform = `translate(${dx}px, ${dy}px) scale(1.05)`;
+                    const gridRect = grid.getBoundingClientRect();
+                    const px = e.clientX - gridRect.left;
+                    const py = e.clientY - gridRect.top;
+                    let nearest = idx;
+                    let best = Infinity;
+                    for (let i = groupStart; i <= groupEnd; i++) {
+                        const cx = slots[i].left + slots[i].width / 2;
+                        const cy = slots[i].top + slots[i].height / 2;
+                        const dist = (px - cx) ** 2 + (py - cy) ** 2;
+                        if (dist < best) { best = dist; nearest = i; }
+                    }
+                    if (nearest !== targetIdx) {
+                        targetIdx = nearest;
+                        const order = items.map((_, i) => i);
+                        order.splice(idx, 1);
+                        order.splice(targetIdx, 0, idx);
+                        allCards.forEach((c, originalIdx) => {
+                            if (originalIdx === idx) return;
+                            const newSlot = order.indexOf(originalIdx);
+                            const tx = slots[newSlot].left - slots[originalIdx].left;
+                            const ty = slots[newSlot].top - slots[originalIdx].top;
+                            c.style.transform = `translate(${tx}px, ${ty}px)`;
+                        });
+                        if (ghost) {
+                            ghost.style.left = slots[targetIdx].left + 'px';
+                            ghost.style.top = slots[targetIdx].top + 'px';
+                        }
+                    }
+                };
+
+                const startPress = (e) => {
+                    if (e.target.closest('.qcard-delete') || e.target.closest('.qcard-pin')) return;
                     longPressFired = false;
+                    dragMoved = false;
+                    targetIdx = idx;
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    clearTimeout(pressTimer);
                     pressTimer = setTimeout(() => {
                         longPressFired = true;
+                        dragReady = true;
                         pressTimer = null;
-                        // Solo una card alla volta mostra il pulsante cancella.
+                        hapticFeedback();
                         grid.querySelectorAll('.qcard.show-delete').forEach(c => c.classList.remove('show-delete'));
-                        card.classList.add('show-delete');
+                        card.classList.add('show-delete', 'drag-ready');
+                        try { card.setPointerCapture(e.pointerId); } catch (err) {}
                     }, LONG_PRESS_MS);
                 };
-                const cancelPress = () => {
+                const cancelPressTimer = () => {
                     if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+                };
+                const endPress = (commit) => {
+                    cancelPressTimer();
+                    if (dragging) {
+                        const finalTarget = targetIdx;
+                        cleanupDragVisuals();
+                        if (commit && finalTarget !== idx) {
+                            const reordered = [...items];
+                            const [moved] = reordered.splice(idx, 1);
+                            reordered.splice(finalTarget, 0, moved);
+                            saveRecentItems(reordered);
+                            renderRecentHome();
+                        }
+                    } else if (dragReady) {
+                        card.classList.remove('drag-ready');
+                        dragReady = false;
+                    }
                 };
 
                 card.addEventListener('pointerdown', startPress);
-                card.addEventListener('pointerup', cancelPress);
-                card.addEventListener('pointerleave', cancelPress);
-                card.addEventListener('pointercancel', cancelPress);
+                card.addEventListener('pointermove', (e) => {
+                    if (!dragReady) {
+                        if (pressTimer && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) cancelPressTimer();
+                        return;
+                    }
+                    e.preventDefault();
+                    updateDrag(e);
+                });
+                card.addEventListener('pointerup', () => endPress(true));
+                card.addEventListener('pointercancel', () => endPress(false));
                 card.addEventListener('contextmenu', (e) => e.preventDefault());
 
                 card.addEventListener('click', (e) => {
-                    if (e.target.closest('.qcard-delete') || e.target.closest('.qcard-pin')) return; // gestiti dai listener dedicati
-                    // Il click che segue naturalmente il rilascio dopo il tap prolungato non deve
-                    // riaprire/richiudere subito il pulsante appena comparso.
-                    if (longPressFired) { longPressFired = false; return; }
+                    if (e.target.closest('.qcard-delete') || e.target.closest('.qcard-pin')) return;
+                    if (longPressFired || dragMoved) { longPressFired = false; dragMoved = false; return; }
                     if (card.classList.contains('show-delete')) {
                         card.classList.remove('show-delete');
                         return;
