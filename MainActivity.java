@@ -56,8 +56,16 @@ public class MainActivity extends BridgeActivity {
         // l'app non e' visibile: meno rischio che Android lo fermi o lo "congeli" a schermo spento.
         try {
             WebView wv = getBridge() != null ? getBridge().getWebView() : null;
-            if (wv != null && Build.VERSION.SDK_INT >= 26) {
-                wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+            if (wv != null) {
+                // La pressione prolungata e' gestita dalla pagina (timer JS): Android/WebView
+                // non deve aggiungere la sua vibrazione nativa quasi immediata. Le vibrazioni
+                // volute restano quelle esplicite tramite NativeHttpPlugin.vibrate().
+                wv.setHapticFeedbackEnabled(false);
+                wv.setLongClickable(false);
+                wv.setOnLongClickListener(v -> true);
+                if (Build.VERSION.SDK_INT >= 26) {
+                    wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                }
             }
         } catch (Exception ignored) {
         }
