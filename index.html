@@ -10849,25 +10849,31 @@
                         <p class="text-xs truncate mt-1 custom-text-muted font-medium">${isNewTrack ? newBadgeHtml(newKey) : ''}${escapeHtml(track.channel)}</p>
                     </div>
                 `;
-                // Pressione prolungata: apre "Correggi canzone" per questo brano. Tenuta
-                // volutamente lunga (4s, non 500ms) per evitare aperture accidentali del
-                // modale di ricerca mentre si scorre/tocca la lista - qui, a differenza
-                // del tasto cancella dei Recenti in home, un'apertura per sbaglio è più
-                // fastidiosa perché porta a un'altra schermata.
-                const LONG_PRESS_MS = 4000;
+                // Pressione prolungata: apre "Correggi canzone" per questo brano dopo
+                // 3 secondi. A circa 400 ms una prima vibrazione conferma che la
+                // pressione è stata riconosciuta e che bisogna continuare a tenere
+                // premuto; la seconda vibrazione arriva all'apertura del modal.
+                const LONG_PRESS_MS = 3000;
+                const HOLD_FEEDBACK_MS = 400;
                 let pressTimer = null;
+                let holdFeedbackTimer = null;
                 let longPressFired = false;
                 const startPress = () => {
                     longPressFired = false;
+                    clearTimeout(holdFeedbackTimer);
+                    clearTimeout(pressTimer);
+                    holdFeedbackTimer = setTimeout(() => {
+                        holdFeedbackTimer = null;
+                        hapticFeedback();
+                    }, HOLD_FEEDBACK_MS);
                     pressTimer = setTimeout(() => {
                         longPressFired = true;
                         pressTimer = null;
-                        // Nessuna vibrazione mentre si tiene premuto: vibra solo
-                        // openCorrectSongModal(), nel momento in cui il modal si apre.
                         openCorrectSongModal(track, index, appState.tracks);
                     }, LONG_PRESS_MS);
                 };
                 const cancelPress = () => {
+                    if (holdFeedbackTimer) { clearTimeout(holdFeedbackTimer); holdFeedbackTimer = null; }
                     if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
                 };
                 trackRow.addEventListener('pointerdown', startPress);
@@ -10878,8 +10884,8 @@
 
                 trackRow.addEventListener('click', () => {
                     // Il click che segue naturalmente il rilascio dopo la pressione prolungata
-                    // non deve anche avviare la riproduzione del brano (la vibrazione per
-                    // quel caso è già scattata a parte, dentro il timer dei 4s qui sopra).
+                    // non deve anche avviare la riproduzione del brano (la vibrazioni per
+                    // quel caso sono già scattate a parte, durante la pressione e all'apertura).
                     if (longPressFired) { longPressFired = false; return; }
                     hapticFeedback();
                     loadTrack(index);
