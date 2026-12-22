@@ -656,6 +656,13 @@
             transition: background-color 0.15s ease;
         }
         .correct-song-result:active { background: rgba(255,255,255,0.06); }
+        .correct-song-manual { border-top: 1px solid rgba(255,255,255,0.08); margin-top: 6px; padding-top: 14px; }
+        .correct-song-manual-icon { width:48px;height:48px;border-radius:12px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:var(--bg-input);color:var(--accent);font-size:18px; }
+        .correct-song-link-form { display:flex;gap:8px;align-items:center;padding:4px; }
+        .correct-song-link-input { flex:1;min-width:0;background:var(--bg-input);border:1px solid rgba(255,255,255,0.10);border-radius:12px;color:var(--text-main);padding:12px;font-size:14px;outline:none; }
+        .correct-song-link-input:focus { border-color:var(--accent); }
+        .correct-song-link-confirm { flex:0 0 auto;border:0;border-radius:12px;padding:12px 14px;background:var(--accent);color:#1a1305;font-weight:800;cursor:pointer; }
+        .correct-song-link-error { color:#ff6b6b;font-size:12px;padding:0 4px 8px; }
         .correct-song-result-thumb {
             width: 48px;
             height: 48px;
@@ -7278,8 +7285,71 @@
             });
         }
 
+        // --- SOSTITUZIONI MANUALI PER PLAYLIST ---
+        // Una canzone inserita tramite link YouTube nel modal "Correggi canzone" ha
+        // priorita' SOLO in quella playlist: a ogni aggiornamento da Spotify, se la
+        // canzone originale e' ancora presente, viene rimessa la versione scelta
+        // dall'utente. Se l'originale non c'e' piu' nella playlist aggiornata, la
+        // sostituzione viene eliminata definitivamente.
+        const PLAYLIST_OVERRIDES_KEY = 'sbixify_playlist_overrides_v1';
+        function loadPlaylistOverrides() {
+            try { return JSON.parse(localStorage.getItem(PLAYLIST_OVERRIDES_KEY)) || {}; } catch (e) { return {}; }
+        }
+        function savePlaylistOverrides(obj) {
+            try { localStorage.setItem(PLAYLIST_OVERRIDES_KEY, JSON.stringify(obj)); } catch (e) {}
+        }
+        function playlistOverrideOriginalKey(track) {
+            return trackCacheKey(track.spotifyTitle || track.title, track.spotifyChannel || track.channel);
+        }
+        function applyPlaylistOverrides(url, tracks, pruneMissing = false) {
+            if (!url || !tracks) return tracks;
+            const store = loadPlaylistOverrides();
+            const overrides = store[url];
+            if (!overrides) return tracks;
+            const present = new Set();
+            tracks.forEach(track => {
+                const key = playlistOverrideOriginalKey(track);
+                present.add(key);
+                const ov = overrides[key];
+                if (!ov || !ov.replacement) return;
+                if (!track.spotifyTitle) {
+                    track.spotifyTitle = track.title;
+                    track.spotifyChannel = track.channel;
+                }
+                track.id = ov.replacement.id;
+                track.title = ov.replacement.title;
+                track.channel = ov.replacement.channel;
+                track.thumbnail = ov.replacement.thumbnail || track.thumbnail;
+                track.resolved = true;
+                track.artworkFetched = true;
+                track.manualOverride = true;
+            });
+            if (pruneMissing) {
+                let changed = false;
+                Object.keys(overrides).forEach(key => {
+                    if (!present.has(key)) { delete overrides[key]; changed = true; }
+                });
+                if (Object.keys(overrides).length === 0) delete store[url];
+                if (changed) savePlaylistOverrides(store);
+            }
+            return tracks;
+        }
+        function savePlaylistOverride(url, originalTrack, replacement) {
+            if (!url || !originalTrack || !replacement) return;
+            const store = loadPlaylistOverrides();
+            if (!store[url]) store[url] = {};
+            store[url][playlistOverrideOriginalKey(originalTrack)] = {
+                originalTitle: originalTrack.spotifyTitle || originalTrack.title,
+                originalChannel: originalTrack.spotifyChannel || originalTrack.channel,
+                replacement,
+                ts: Date.now()
+            };
+            savePlaylistOverrides(store);
+        }
+
         function setCachedPlaylistTracks(url, { name, artwork = null, tracks }) {
             if (!url || !tracks || tracks.length === 0) return;
+            applyPlaylistOverrides(url, tracks, true);
             const cache = loadPlaylistTracksCache();
             // Confronto con la versione precedente (anche se scaduta): i brani nuovi vengono segnati "new"
             try { markNewTracks(url, cache[url] && cache[url].tracks, tracks); } catch (e) { console.warn('new-tracks:', e); }
@@ -7307,7 +7377,7 @@
             const key = trackCacheKey(title, channel);
             let changed = false;
             entry.tracks.forEach(t => {
-                if (trackCacheKey(t.title, t.channel) === key) {
+                if (!t.manualOverride && trackCacheKey(t.title, t.channel) === key) {
                     if (id) { t.id = id; t.resolved = true; changed = true; }
                     if (thumbnail && !t.thumbnail) { t.thumbnail = thumbnail; changed = true; }
                 }
@@ -9418,6 +9488,7 @@
                 currentListSource = 'spotify';
                 nextSearchPageToken = '';
                 appState.tracks = cachedPlaylist.tracks.map(t => ({ ...t }));
+                applyPlaylistOverrides(url, appState.tracks, false);
                 appState.currentIndex = -1;
                 currentLoadedKey = 'playlist:' + url;
                 currentLoadedTitle = cachedPlaylist.name;
@@ -9482,6 +9553,7 @@
                     };
                 });
                 appState.currentIndex = -1;
+                applyPlaylistOverrides(url, appState.tracks, true);
 
                 const cleanName = isArtist ? cleanSpotifyArtistName(meta.name) : cleanSpotifyPlaylistName(meta.name);
                 currentLoadedKey = 'playlist:' + url;
@@ -10360,6 +10432,7 @@
             const modal = document.getElementById('correctSongModal');
             if (!modal) return;
             modal.classList.add('active');
+            hapticFeedback();
             window.history.pushState({ page: 'correctSong' }, 'CorrectSong');
             renderCorrectSongStatus('Cerco alternative su YouTube...');
             searchAlternativesForTrack(track).then(items => {
@@ -10391,9 +10464,85 @@
             correctSongContext = null;
         }
 
+        function correctSongManualRowHtml() {
+            return `<div class="correct-song-result correct-song-manual" id="correctSongManualRow">
+                        <div class="correct-song-manual-icon"><i class="fa-solid fa-link"></i></div>
+                        <div class="correct-song-result-info">
+                            <div class="correct-song-result-title">Inserisci link</div>
+                            <div class="correct-song-result-channel">Link YouTube della canzone da usare</div>
+                        </div>
+                    </div>`;
+        }
+        function bindCorrectSongManualRow() {
+            const row = document.getElementById('correctSongManualRow');
+            if (!row) return;
+            row.addEventListener('click', () => {
+                row.outerHTML = `<div class="correct-song-manual">
+                    <div class="correct-song-link-form">
+                        <input id="correctSongLinkInput" class="correct-song-link-input" type="url" inputmode="url" placeholder="Inserisci link YouTube" autocomplete="off" autocapitalize="off" spellcheck="false">
+                        <button id="correctSongLinkConfirm" class="correct-song-link-confirm" type="button">Usa</button>
+                    </div>
+                    <div id="correctSongLinkError" class="correct-song-link-error hidden"></div>
+                </div>`;
+                const input = document.getElementById('correctSongLinkInput');
+                const confirm = document.getElementById('correctSongLinkConfirm');
+                const submit = () => applyManualYoutubeLink(input.value);
+                confirm.addEventListener('click', submit);
+                input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+                setTimeout(() => input.focus(), 50);
+            });
+        }
         function renderCorrectSongStatus(message) {
             const container = document.getElementById('correctSongResults');
-            if (container) container.innerHTML = `<div class="correct-song-status">${escapeHtml(message)}</div>`;
+            if (container) {
+                container.innerHTML = `<div class="correct-song-status">${escapeHtml(message)}</div>` + correctSongManualRowHtml();
+                bindCorrectSongManualRow();
+            }
+        }
+        function extractYoutubeVideoId(value) {
+            const text = String(value || '').trim();
+            if (/^[a-zA-Z0-9_-]{11}$/.test(text)) return text;
+            try {
+                const u = new URL(text);
+                const host = u.hostname.replace(/^www\./, '').replace(/^m\./, '');
+                if (host === 'youtu.be') return u.pathname.split('/').filter(Boolean)[0] || null;
+                if (host.endsWith('youtube.com') || host.endsWith('youtube-nocookie.com')) {
+                    if (u.searchParams.get('v')) return u.searchParams.get('v');
+                    const parts = u.pathname.split('/').filter(Boolean);
+                    const marker = parts.findIndex(x => ['shorts','embed','live','v'].includes(x));
+                    if (marker !== -1 && parts[marker + 1]) return parts[marker + 1];
+                }
+            } catch (e) {}
+            const m = text.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/))([a-zA-Z0-9_-]{11})/i);
+            return m ? m[1] : null;
+        }
+        async function applyManualYoutubeLink(value) {
+            const errorEl = document.getElementById('correctSongLinkError');
+            const showError = (msg) => { if (errorEl) { errorEl.textContent = msg; errorEl.classList.remove('hidden'); } };
+            const videoId = extractYoutubeVideoId(value);
+            if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+                showError('Link YouTube non valido.');
+                return;
+            }
+            if (!correctSongContext) return;
+            let title = 'Canzone inserita';
+            let channel = 'YouTube';
+            let thumbnail = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+            try {
+                const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent('https://www.youtube.com/watch?v=' + videoId)}&format=json`);
+                if (!res.ok) throw new Error('oEmbed non disponibile');
+                const data = await res.json();
+                title = data.title || title;
+                channel = data.author_name || channel;
+                thumbnail = data.thumbnail_url || thumbnail;
+            } catch (e) {
+                // Se oEmbed fallisce, il video potrebbe essere privato/non valido:
+                // non salviamo una sostituzione che poi non suona.
+                showError('Non riesco a leggere questo video YouTube. Controlla il link.');
+                return;
+            }
+            thumbnail = (await resolveBestArtworkUrl(videoId)) || thumbnail;
+            await applyCorrectedTrack({ id: videoId, title, channel, thumbnail }, true);
         }
 
         // Stesse 3 fonti (chiave primaria, secondaria, worker di backup) di youtubeSearch. A
@@ -10444,22 +10593,35 @@
                         <div class="correct-song-result-channel">${escapeHtml(item.channel)}</div>
                     </div>
                 </div>
-            `).join('');
-            container.querySelectorAll('.correct-song-result').forEach((row, i) => {
-                row.addEventListener('click', () => applyCorrectedTrack(items[i]));
+            `).join('') + correctSongManualRowHtml();
+            container.querySelectorAll('.correct-song-result[data-i]').forEach((row) => {
+                row.addEventListener('click', () => applyCorrectedTrack(items[Number(row.dataset.i)]));
             });
+            bindCorrectSongManualRow();
         }
 
         // Sostituisce il video del brano con quello scelto: aggiorna l'oggetto in memoria, la
         // cache (così la correzione resta valida anche riaprendo l'app o incontrando lo stesso
         // brano in un'altra playlist), la riga a schermo e — se è proprio il brano in ascolto
         // in questo momento — ricarica il player, così il cambio si sente subito, in tempo reale.
-        async function applyCorrectedTrack(item) {
+        async function applyCorrectedTrack(item, manualLink = false) {
             if (!correctSongContext) return;
             const { track, index, sourceTracks } = correctSongContext;
 
+            const originalTrack = {
+                title: track.spotifyTitle || track.title,
+                channel: track.spotifyChannel || track.channel
+            };
             track.id = item.id;
             track.resolved = true;
+            if (manualLink) {
+                track.spotifyTitle = originalTrack.title;
+                track.spotifyChannel = originalTrack.channel;
+                track.title = item.title;
+                track.channel = item.channel;
+                track.manualOverride = true;
+                track.artworkFetched = true;
+            }
             // Qui è una scelta ESPLICITA dell'utente (non una risoluzione automatica):
             // la copertina del video scelto diventa quella definitiva da qui in poi, e
             // sostituisce sempre l'eventuale copertina Deezer/iTunes precedente. Usiamo
@@ -10468,10 +10630,24 @@
             // che resta solo come ripiego se per qualche motivo la cascata non risolve.
             track.thumbnail = (await resolveBestArtworkUrl(item.id)) || item.thumbnail || track.thumbnail;
 
-            setCachedTrack(track.title, track.channel, { id: track.id, thumbnail: track.thumbnail });
-            if (currentListSource === 'spotify' && currentLoadedKey && currentLoadedKey.startsWith('playlist:')) {
+            if (manualLink && currentListSource === 'spotify' && currentLoadedKey && currentLoadedKey.startsWith('playlist:')) {
                 const plUrl = currentLoadedKey.slice('playlist:'.length);
-                updateCachedPlaylistTrack(plUrl, track.title, track.channel, { id: track.id, thumbnail: track.thumbnail });
+                savePlaylistOverride(plUrl, originalTrack, {
+                    id: track.id,
+                    title: track.title,
+                    channel: track.channel,
+                    thumbnail: track.thumbnail
+                });
+                // Aggiorna subito anche la cache completa della playlist, cosi' la
+                // sostituzione resta alla riapertura e dopo ogni refresh Spotify.
+                const cached = getCachedPlaylistTracks(plUrl);
+                if (cached) setCachedPlaylistTracks(plUrl, { name: cached.name, artwork: cached.artwork, tracks: sourceTracks });
+            } else {
+                setCachedTrack(track.title, track.channel, { id: track.id, thumbnail: track.thumbnail });
+                if (currentListSource === 'spotify' && currentLoadedKey && currentLoadedKey.startsWith('playlist:')) {
+                    const plUrl = currentLoadedKey.slice('playlist:'.length);
+                    updateCachedPlaylistTrack(plUrl, track.title, track.channel, { id: track.id, thumbnail: track.thumbnail });
+                }
             }
 
             // Riga a schermo: solo se appartiene alla lista attualmente mostrata (stesso
@@ -10484,6 +10660,12 @@
                 }
                 const badge = img?.parentElement?.querySelector('.fa-spotify');
                 if (badge) badge.remove();
+                if (manualLink) {
+                    const row = document.getElementById(`track-row-${index}`);
+                    const texts = row ? row.querySelectorAll('p') : [];
+                    if (texts[0]) texts[0].textContent = track.title;
+                    if (texts[1]) texts[1].textContent = track.channel;
+                }
             }
 
             // Se questo è proprio il brano in ascolto adesso, ricarichiamo il player:
@@ -10494,7 +10676,7 @@
             }
 
             closeCorrectSongModal();
-            showToast('Canzone corretta.');
+            showToast(manualLink ? 'Canzone inserita. Resterà in questa playlist.' : 'Canzone corretta.');
         }
 
         // --- NAVIGAZIONE ANIMATA TRA VISTA PLAYLIST E VISTA LISTA CANZONI ---
@@ -10620,10 +10802,8 @@
                     pressTimer = setTimeout(() => {
                         longPressFired = true;
                         pressTimer = null;
-                        // Vibrazione volutamente qui, non delegata al click generico: deve
-                        // sentirsi esattamente ai 4 secondi (conferma che la pressione
-                        // prolungata è stata riconosciuta), non prima.
-                        hapticFeedback();
+                        // Nessuna vibrazione mentre si tiene premuto: vibra solo
+                        // openCorrectSongModal(), nel momento in cui il modal si apre.
                         openCorrectSongModal(track, index, appState.tracks);
                     }, LONG_PRESS_MS);
                 };
