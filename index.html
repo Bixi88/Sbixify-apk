@@ -1056,17 +1056,17 @@
            segue nel flusso (griglia playlist, canzoni), niente altro da ritoccare. */
         .home-header + .quick-eyebrow { padding-top: 34px; }
         .quick-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px 9px; padding:14px 9px 20px; justify-items:center; transform: translateZ(0); position:relative; }
-        .qcard { display:flex; flex-direction:column; align-items:center; gap:9px; cursor:pointer; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; width:100%; min-width:0; touch-action:pan-y; transition:transform .22s ease, opacity .2s ease, filter .2s ease; }
+        .qcard { display:flex; flex-direction:column; align-items:center; gap:9px; cursor:pointer; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; width:100%; min-width:0; touch-action:none; transition:transform .22s ease, opacity .2s ease, filter .2s ease; }
         .qcard.drag-ready { touch-action:none; }
         .quick-grid.reordering .qcard:not(.dragging) { opacity:.38; filter:blur(1.6px) brightness(.65); }
         .qcard.dragging { z-index:20; transition:none; opacity:1; filter:none; }
         .qcard.dragging .circle { box-shadow:0 18px 34px -10px rgba(0,0,0,.75); }
-        .qcard.pinned .circle { box-shadow:0 0 0 3px #111, 0 0 0 6px #fff, 0 10px 22px -8px rgba(0,0,0,.5); }
+        .qcard.pinned .circle, .qcard.pinned.latest .circle { box-shadow:0 0 0 3px #111, 0 0 0 6px #fff, 0 10px 22px -8px rgba(0,0,0,.5); }
         .qcard-slot-ghost { position:absolute; border:2px dashed rgba(255,255,255,.55); background:rgba(255,255,255,.07); border-radius:50%; pointer-events:none; z-index:0; transition:left .22s ease, top .22s ease; }
         .qcard * { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
         .qcard:active { transform:scale(0.96); }
         .qcard { position:relative; }
-        .qcard .circle { width:100%; aspect-ratio:1/1; border-radius:50%; background-size:calc(var(--artwork-zoom) * 100%); background-position:center; background-color:var(--bg-input); position:relative; box-shadow:0 10px 22px -8px rgba(0,0,0,.5); overflow:hidden; }
+        .qcard .circle { width:92%; aspect-ratio:1/1; border-radius:50%; background-size:calc(var(--artwork-zoom) * 100%); background-position:center; background-color:var(--bg-input); position:relative; box-shadow:0 10px 22px -8px rgba(0,0,0,.5); overflow:hidden; }
         .tracks-col { padding:2px 24px 8px; }
         .home-track-row { display:flex; align-items:center; gap:14px; padding:10px 2px; position:relative; cursor:pointer; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
         .home-track-row * { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
@@ -8012,7 +8012,7 @@
                     ghost.className = 'qcard-slot-ghost';
                     ghost.style.width = circle.offsetWidth + 'px';
                     ghost.style.height = circle.offsetHeight + 'px';
-                    ghost.style.left = slots[idx].left + 'px';
+                    ghost.style.left = (slots[idx].left + (slots[idx].width - circle.offsetWidth) / 2) + 'px';
                     ghost.style.top = slots[idx].top + 'px';
                     grid.appendChild(ghost);
                 };
@@ -8049,7 +8049,7 @@
                             c.style.transform = `translate(${tx}px, ${ty}px)`;
                         });
                         if (ghost) {
-                            ghost.style.left = slots[targetIdx].left + 'px';
+                            ghost.style.left = (slots[targetIdx].left + (slots[targetIdx].width - ghost.offsetWidth) / 2) + 'px';
                             ghost.style.top = slots[targetIdx].top + 'px';
                         }
                     }
