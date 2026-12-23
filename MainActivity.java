@@ -7,6 +7,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
+import android.graphics.Color;
+import androidx.core.view.WindowCompat;
 import android.webkit.ValueCallback;
 import android.webkit.WebView;
 
@@ -51,6 +53,11 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NativeHttpPlugin.class);
         super.onCreate(savedInstanceState);
+        // Barra di stato trasparente: la cover della Now Playing arriva fino in cima.
+        try {
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+        } catch (Exception ignored) {}
         applyShowOverLock();
 
         // Il processo che disegna la pagina (e riproduce l'audio) resta ad alta priorita' anche quando

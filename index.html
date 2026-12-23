@@ -1014,10 +1014,17 @@
            sfondo/dissolvenza via pseudo-elementi propri (vedi ::before/::after sotto). */
         .results-header {
             position: sticky; top: 0; z-index: 25;
-            display:flex; align-items:center; gap:14px;
-            padding:10px 8px 6px; height:40px;
-            transform: translateZ(0); /* vedi nota sul compositing sopra .home-header */
+            display:flex; flex-direction:column; align-items:stretch; gap:2px;
+            padding:calc(env(safe-area-inset-top, 0px) + 10px) 24px 14px;
+            transform: translateZ(0);
         }
+        .results-actions { display:flex; align-items:center; gap:14px; margin-top:16px; }
+        .results-play-btn { display:flex; align-items:center; gap:9px; padding:11px 26px; border-radius:999px;
+            background:var(--immersive-accent, #fff); color:var(--immersive-accent-text, #111);
+            font-size:15px; font-weight:800; border:none; cursor:pointer; }
+        .results-play-btn:active { transform:scale(.96); }
+        #resultsMeta { font-size:13px; color:var(--text-muted); font-weight:600; margin-top:5px; }
+        .track-duration { font-size:12.5px; color:var(--text-muted); font-weight:600; flex:0 0 auto; }
         /* Stesso schema del .home-header qui sopra: sfondo pieno + dissolvenza tramite
            pseudo-elementi figli, sempre disegnati nell'ordine giusto rispetto alla
            lista canzoni che scorre sotto (vedi commento esteso sopra su .home-header). */
@@ -1040,7 +1047,7 @@
            stacking tra contenitori con overflow diversi. I due elementi vuoti che
            c'erano prima nell'HTML sono stati rimossi, non servono più. */
         .results-header .back-btn { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); flex:0 0 auto; }
-        .results-header .rt { font-size:16px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; min-width:0; color: var(--accent); }
+        .results-header .rt { font-size:30px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:14px; color: var(--text-main); }
         .results-header { gap:8px; }
         #downloadConfirmModal { position:fixed; inset:0; z-index:220; display:none; align-items:center; justify-content:center; padding:24px; background:rgba(0,0,0,.55); }
         #downloadConfirmModal.active { display:flex; }
@@ -1051,7 +1058,7 @@
         .download-confirm-actions button { border-radius:999px; padding:10px 18px; font-size:13px; font-weight:800; }
         #downloadConfirmCancel { color:var(--text-muted); background:rgba(255,255,255,.06); }
         #downloadConfirmOk { color:#111; background:var(--accent); }
-        .results-header .refresh-btn { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); flex:0 0 auto; font-size:13px; opacity:.85; }
+        .results-header .refresh-btn { width:46px; height:46px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:transparent; border:1.5px solid rgba(255,255,255,0.35); color:var(--text-main); flex:0 0 auto; font-size:15px; }
         .results-header .refresh-btn:active { transform:scale(0.9); }
 
         /* ================= HOME: griglia "Playlist" (fissa, 3 colonne) + colonna "Canzoni" ================= */
@@ -1066,7 +1073,7 @@
            segue nel flusso (griglia playlist, canzoni), niente altro da ritoccare. */
         .home-header + .quick-eyebrow { padding-top: 34px; }
         .quick-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px 9px; padding:14px 9px 20px; justify-items:center; transform: translateZ(0); position:relative; }
-        .qcard { display:flex; flex-direction:column; align-items:center; gap:9px; cursor:pointer; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; width:100%; min-width:0; touch-action:none; transition:transform .22s ease, opacity .2s ease, filter .2s ease; }
+        .qcard { display:flex; flex-direction:column; align-items:center; gap:9px; cursor:pointer; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; width:100%; min-width:0; touch-action:pan-y; transition:transform .22s ease, opacity .2s ease, filter .2s ease; }
         .qcard.drag-ready { touch-action:none; }
         .quick-grid.reordering .qcard:not(.dragging) { opacity:.38; filter:blur(1.6px) brightness(.65); }
         .qcard.dragging { z-index:20; transition:none; opacity:1; filter:none; }
@@ -1781,7 +1788,7 @@
         #lyricsLandBtn { display: none; }
         @media (orientation: landscape) {
             /* ---- Home ---- */
-            .home-header { display: flex; align-items: center; gap: 14px; padding: 8px var(--pane-r) 0 var(--lx-l); }
+            .home-header { display: flex; align-items: center; gap: 14px; padding: calc(env(safe-area-inset-top, 0px) + 8px) var(--pane-r) 0 var(--lx-l); }
             /* Niente pillola di ricerca in orizzontale: resta solo il titolo, centrato sul pannello sinistro
                (quindi in linea con la playlist centrale, le griglie hanno gli stessi margini). Il pulsante
                impostazioni (invisibile) resta a sinistra, quello di aggiornamento a destra. */
@@ -2147,15 +2154,21 @@
                             <i class="fa-solid fa-arrow-left"></i>
                         </button>
                         <span class="rt display" id="resultsTitle">Risultati</span>
-                        <button id="renamePlaylistBtn" class="hidden refresh-btn" title="Rinomina playlist">
-                            <i class="fa-solid fa-pen"></i>
-                        </button>
-                        <button id="downloadPlaylistBtn" class="refresh-btn" title="Scarica playlist in MP3">
-                            <i class="fa-solid fa-download"></i>
-                        </button>
-                        <button id="refreshPlaylistBtn" class="hidden refresh-btn" title="Aggiorna playlist (ricarica da Spotify, salta la cache)">
-                            <i class="fa-solid fa-rotate"></i>
-                        </button>
+                        <div id="resultsMeta"></div>
+                        <div class="results-actions">
+                            <button id="resultsPlayBtn" class="results-play-btn" title="Riproduci">
+                                <i class="fa-solid fa-play"></i><span>Play</span>
+                            </button>
+                            <button id="downloadPlaylistBtn" class="refresh-btn" title="Scarica playlist in MP3">
+                                <i class="fa-solid fa-download"></i>
+                            </button>
+                            <button id="refreshPlaylistBtn" class="hidden refresh-btn" title="Aggiorna playlist (ricarica da Spotify, salta la cache)">
+                                <i class="fa-solid fa-rotate"></i>
+                            </button>
+                            <button id="renamePlaylistBtn" class="hidden refresh-btn" title="Rinomina playlist">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                        </div>
                     </div>
                     <p id="resultsStatusText" class="hidden text-xs p-8 italic text-center mt-12 custom-text-muted"></p>
                     <div id="trackList" class="pb-28 px-6 pt-4"></div>
@@ -4250,7 +4263,27 @@
                 const meta = document.getElementById('metaThemeColor');
                 // Schermata testi (modalita' auto) aperta: barre sempre nere, qualunque sia la skin
                 const hex = window.__sbxLyricsOpen ? '#000000' : toHex(meta && meta.getAttribute('content'));
-                if (hex) Promise.resolve(np.setBarColors({ color: hex })).catch(() => {});
+                // Now Playing aperta: barra trasparente, icone nere/bianche secondo la
+                // luminosita' della parte alta della cover.
+                let lightIcons = null;
+                const sheet = document.getElementById('nowPlayingSheet');
+                if (sheet && sheet.classList.contains('expanded')) {
+                    lightIcons = false;
+                    try {
+                        const img = document.getElementById('immersiveBgImg');
+                        if (img && img.complete && img.naturalWidth) {
+                            const c = document.createElement('canvas'); c.width = 24; c.height = 4;
+                            const ctx = c.getContext('2d');
+                            ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight * 0.12, 0, 0, 24, 4);
+                            const d = ctx.getImageData(0, 0, 24, 4).data;
+                            let lum = 0;
+                            for (let i = 0; i < d.length; i += 4) lum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                            lum /= (d.length / 4);
+                            lightIcons = lum > 150;
+                        }
+                    } catch (e) {}
+                }
+                if (hex) Promise.resolve(np.setBarColors({ color: hex, lightIcons })).catch(() => {});
             }
             window.__sbxApplyBars = apply;
             const meta = document.getElementById('metaThemeColor');
@@ -5889,6 +5922,9 @@
                     openPlaylistByUrl(currentLoadedKey.slice('playlist:'.length), true);
                 }
             });
+            document.getElementById('resultsPlayBtn')?.addEventListener('click', () => {
+                if (appState.tracks.length) { hapticFeedback(); loadTrack(0); }
+            });
             document.getElementById('downloadPlaylistBtn').addEventListener('click', () => {
                 const count = (appState.tracks || []).length;
                 if (!count) { showToast('Nessuna canzone da scaricare'); return; }
@@ -6038,6 +6074,7 @@
             nowPlayingSheet.style.transition = 'transform 0.38s cubic-bezier(0.22, 1, 0.36, 1)';
             nowPlayingSheet.classList.add('expanded');
             nowPlayingSheet.style.transform = '';
+            setTimeout(() => window.__sbxApplyBars && window.__sbxApplyBars(), 60);
             // La History API è gestita in modo indipendente dall'animazione: se lo stato "sheet"
             // è già in cima allo stack non lo duplichiamo, per evitare che tap ravvicinati
             // desincronizzino pushState/back e blocchino il gesto successivo.
@@ -6072,6 +6109,7 @@
             nowPlayingSheet.style.transition = 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)';
             nowPlayingSheet.classList.remove('expanded');
             nowPlayingSheet.style.transform = '';
+            setTimeout(() => window.__sbxApplyBars && window.__sbxApplyBars(), 60);
         }
 
         function closeNowPlayingSheet() {
@@ -7710,7 +7748,8 @@
                         thumbnail,
                         artworkFetched: !!(thumbnail || cached?.id),
                         resolved: !!cached?.id,
-                        spotifyImport: true
+                        spotifyImport: true,
+                        durationSec: t.durationSec || cached?.durationSec || 0
                     };
                 });
                 if (tracks.length === 0) return;
@@ -9367,6 +9406,10 @@
         // struttura semantica (una lista di righe, ciascuna con un titolo e - subito sotto - l'artista,
         // come heading) invece che a classi CSS: sono molto più soggette a cambiare a ogni redesign
         // della pagina rispetto ai ruoli/tag semantici usati per l'accessibilità.
+        function parseRowDuration(row) {
+            const m = (row.textContent || '').match(/(\d{1,2}):(\d{2})(?!\d)/);
+            return m ? (+m[1]) * 60 + (+m[2]) : 0;
+        }
         async function fetchSpotifyEmbedPlaylist(playlistId, forceRefresh = false) {
             const html = await fetchViaCorsProxy(`https://open.spotify.com/embed/playlist/${playlistId}`, 10000, forceRefresh);
             const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -9409,7 +9452,7 @@
                 // brani mainstream sono etichettati espliciti.
                 artist = artist.replace(/^E(?=[A-ZÀ-Ý])/, '');
                 if (!title || !artist) return;
-                tracks.push({ title, artist, thumbnail: null });
+                tracks.push({ title, artist, thumbnail: null, durationSec: parseRowDuration(row) });
             });
 
             if (tracks.length === 0) {
@@ -9527,7 +9570,7 @@
                 // brano dalla stessa lista, non da un meta tag isolato.
                 let artist = headings.length > 1 ? headings[1].textContent.trim().replace(/^E(?=[A-ZÀ-Ý])/, '') : (name || '');
                 if (!title || tracks.some(t => t.title === title)) return;
-                tracks.push({ title, artist: artist || name || 'Artista', thumbnail: null });
+                tracks.push({ title, artist: artist || name || 'Artista', thumbnail: null, durationSec: parseRowDuration(row) });
             });
 
             return { name, cover, tracks };
@@ -9572,7 +9615,7 @@
                 title = title.replace(/^E(?=[A-ZÀ-Ý])/, '');
                 let artist = headings.length > 1 ? headings[1].textContent.trim().replace(/^E(?=[A-ZÀ-Ý])/, '') : (albumArtist || name);
                 if (!title || tracks.some(t => t.title === title)) return;
-                tracks.push({ title, artist: artist || albumArtist || 'Artista', thumbnail: null });
+                tracks.push({ title, artist: artist || albumArtist || 'Artista', thumbnail: null, durationSec: parseRowDuration(row) });
             });
 
             if (tracks.length === 0) {
@@ -9873,7 +9916,8 @@
                         thumbnail,
                         artworkFetched: !!(thumbnail || cached?.id),
                         resolved: !!cached?.id,
-                        spotifyImport: true
+                        spotifyImport: true,
+                        durationSec: t.durationSec || cached?.durationSec || 0
                     };
                 });
                 appState.currentIndex = -1;
@@ -10203,7 +10247,8 @@
                         thumbnail,
                         artworkFetched: !!(thumbnail || cachedTrack?.id),
                         resolved: !!cachedTrack?.id,
-                        spotifyImport: true
+                        spotifyImport: true,
+                        durationSec: t.durationSec || cached?.durationSec || 0
                     };
                 });
                 appState.currentIndex = -1;
@@ -10343,7 +10388,8 @@
                         thumbnail,
                         artworkFetched: !!(thumbnail || cachedTrack?.id),
                         resolved: !!cachedTrack?.id,
-                        spotifyImport: true
+                        spotifyImport: true,
+                        durationSec: t.durationSec || cached?.durationSec || 0
                     };
                 });
                 appState.currentIndex = -1;
@@ -11054,6 +11100,15 @@
             return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
 
+        function fmtDur(sec) { sec = Math.round(sec || 0); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+        function updateResultsMeta() {
+            const el = document.getElementById('resultsMeta');
+            if (!el) return;
+            const n = appState.tracks.length;
+            const total = appState.tracks.reduce((a, t) => a + (t.durationSec || 0), 0);
+            const known = appState.tracks.filter(t => t.durationSec > 0).length;
+            el.textContent = n ? (n + ' tracks' + (known >= Math.max(1, n - 1) && total ? ' \u2022 ' + Math.round(total / 60) + ' min' : '')) : '';
+        }
         function renderTracklist(fromIndex = 0) {
             const trackListDiv = document.getElementById('trackList');
             const resultsStatusText = document.getElementById('resultsStatusText');
@@ -11084,6 +11139,7 @@
             }
 
             if (resultsStatusText) resultsStatusText.classList.add('hidden');
+            updateResultsMeta();
 
             // Brani "new" della playlist aperta (solo per le playlist, non per ricerche o album)
             const newMap = (typeof currentLoadedKey !== 'undefined' && currentLoadedKey && currentLoadedKey.startsWith('playlist:'))
@@ -11112,6 +11168,7 @@
                         <p class="text-sm font-bold truncate ${isPlaying ? 'custom-text-accent font-black' : 'text-white'}">${escapeHtml(track.title)}</p>
                         <p class="text-xs truncate mt-1 custom-text-muted font-medium">${isNewTrack ? newBadgeHtml(newKey) : ''}${escapeHtml(track.channel)}</p>
                     </div>
+                    ${track.durationSec ? `<span class="track-duration">${fmtDur(track.durationSec)}</span>` : ''}
                 `;
                 // Pressione prolungata: apre "Correggi canzone" per questo brano dopo
                 // 3 secondi. A circa 400 ms una prima vibrazione conferma che la

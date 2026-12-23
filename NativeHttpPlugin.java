@@ -2891,12 +2891,15 @@ public class NativeHttpPlugin extends Plugin {
                 try {
                     Window w = getActivity().getWindow();
                     w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-                    w.setStatusBarColor(color);
+                    // Barra di stato sempre trasparente (cover fino in cima nella Now Playing);
+                    // solo la barra di navigazione prende il colore dell'app.
+                    w.setStatusBarColor(Color.TRANSPARENT);
                     w.setNavigationBarColor(color);
 
                     double lum = (0.299 * Color.red(color) + 0.587 * Color.green(color)
                             + 0.114 * Color.blue(color)) / 255.0;
-                    boolean light = lum > 0.6;
+                    Boolean lightIcons = call.getBoolean("lightIcons");
+                    boolean light = lightIcons != null ? lightIcons : lum > 0.6;
                     View decor = w.getDecorView();
                     int flags = decor.getSystemUiVisibility();
                     if (Build.VERSION.SDK_INT >= 23) {
