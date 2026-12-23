@@ -1036,7 +1036,7 @@
         }
         .results-header::after {
             content: ''; position: absolute; z-index: -1;
-            top: 100%; left: 0; right: 0; height: 28px;
+            top: 100%; left: 0; right: 0; height: 12px;
             background: linear-gradient(to bottom, var(--bg-main) 0%, transparent 100%);
             pointer-events: none;
         }
@@ -11105,32 +11105,76 @@
             el.textContent = n ? (n + ' tracks' + (known >= Math.max(1, n - 1) && total ? ' \u2022 ' + Math.round(total / 60) + ' min' : '')) : '';
         }
         let durationsFilling = false;
+        async function lookupDurationSec(t) {
+            // Prima YouTube: e' da li' che la canzone viene riprodotta.
+            try {
+                if (typeof NR !== 'undefined' && nativeHttp()) {
+                    const vd = await NR.visitorData();
+                    if (t.id) {
+                        const attempts = [];
+                        const data = await NR.tryClients(t.id, 'm4a', vd, attempts);
+                        const len = (data && data.len) || ((attempts.find(a => a.len) || {}).len) || 0;
+                        if (len) return len;
+                    }
+                    const cands = await NR.searchSongs(((t.title || '') + ' ' + (t.channel || '')).trim(), vd);
+                    const hit = cands.find(c => c.dur && NR.titleMatches(t.title, c.title)) || cands.find(c => c.dur);
+                    if (hit) { if (!t.id) t.id = hit.id; return hit.dur; }
+                    const vids = await NR.searchVideosFallback(((t.title || '') + ' ' + (t.channel || '')).trim(), vd);
+                    const vhit = vids.find(c => c.dur);
+                    if (vhit) { if (!t.id) t.id = vhit.id; return vhit.dur; }
+                }
+            } catch (e) {}
+            const clean = (x) => (x || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+            const terms = [((t.title || '') + ' ' + (t.channel || '')).trim(),
+                           (clean(t.title) + ' ' + clean(t.channel)).trim(),
+                           clean(t.title)].filter((v, i, a) => v && a.indexOf(v) === i);
+            for (const term of terms) {
+                try {
+                    const r = await fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(term) + '&media=music&entity=song&limit=1');
+                    const j = await r.json();
+                    const ms = j && j.results && j.results[0] && j.results[0].trackTimeMillis;
+                    if (ms) return Math.round(ms / 1000);
+                } catch (e) {}
+                try {
+                    const r = await fetch('https://api.deezer.com/search?q=' + encodeURIComponent(term) + '&limit=1');
+                    const j = await r.json();
+                    const d = j && j.data && j.data[0] && j.data[0].duration;
+                    if (d) return d;
+                } catch (e) {}
+            }
+            return 0;
+        }
         async function fillMissingDurations() {
             if (durationsFilling) return;
+            let cache = {};
+            try { cache = JSON.parse(localStorage.getItem('sbx_durations_v1') || '{}'); } catch (e) {}
+            appState.tracks.forEach(t => {
+                if (!t.durationSec) {
+                    const k = ((t.title || '') + '|' + (t.channel || '')).toLowerCase();
+                    if (cache[k]) t.durationSec = cache[k];
+                }
+            });
             const missing = appState.tracks.map((t, i) => ({ t, i })).filter(x => !x.t.durationSec);
-            if (!missing.length) return;
+            if (!missing.length) { updateResultsMeta(); return; }
             durationsFilling = true;
             let idx = 0;
             async function worker() {
                 while (idx < missing.length) {
                     const { t, i } = missing[idx++];
-                    try {
-                        const q = encodeURIComponent((t.title + ' ' + (t.channel || '')).trim());
-                        const r = await fetch('https://itunes.apple.com/search?term=' + q + '&media=music&entity=song&limit=1');
-                        const j = await r.json();
-                        const ms = j && j.results && j.results[0] && j.results[0].trackTimeMillis;
-                        if (ms) {
-                            t.durationSec = Math.round(ms / 1000);
-                            const row = document.getElementById('track-row-' + i);
-                            if (row && !row.querySelector('.track-duration')) {
-                                const sp = document.createElement('span');
-                                sp.className = 'track-duration';
-                                sp.textContent = fmtDur(t.durationSec);
-                                row.appendChild(sp);
-                            }
-                            updateResultsMeta();
+                    const sec = await lookupDurationSec(t);
+                    if (sec) {
+                        t.durationSec = sec;
+                        cache[((t.title || '') + '|' + (t.channel || '')).toLowerCase()] = sec;
+                        try { localStorage.setItem('sbx_durations_v1', JSON.stringify(cache)); } catch (e) {}
+                        const row = document.getElementById('track-row-' + i);
+                        if (row && !row.querySelector('.track-duration')) {
+                            const sp = document.createElement('span');
+                            sp.className = 'track-duration';
+                            sp.textContent = fmtDur(sec);
+                            row.appendChild(sp);
                         }
-                    } catch (e) {}
+                        updateResultsMeta();
+                    }
                 }
             }
             await Promise.all([worker(), worker(), worker(), worker()]);
