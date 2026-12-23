@@ -94,19 +94,6 @@
            del CDN. */
         .hidden { display: none !important; }
 
-        /* --- PROVA home stile reference: titolo a sinistra, icone a destra --- */
-        .home-header-row { display:flex; align-items:center; justify-content:space-between; position:relative; }
-        .app-title { position:static; transform:none; text-align:left; font-size:26px; font-weight:800; letter-spacing:.01em; pointer-events:auto; }
-        .home-header-icons { display:flex; align-items:center; gap:4px; margin-left:auto; }
-        .home-header-icons .menu-icon-btn, .home-header-icons .update-btn { width:40px; height:40px; background:transparent; color:var(--text-main); font-size:19px; margin:0; }
-        .search-pill { margin-top:14px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); padding:13px 18px; gap:12px; }
-        .search-pill .mag-btn { color:var(--text-main); opacity:.75; font-size:16px; }
-        #searchInput { color:var(--text-main) !important; font-size:15px !important; }
-        #searchInput::placeholder { color:var(--text-main); opacity:.55; }
-        .home-pills { display:flex; gap:8px; margin-top:14px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; }
-        .home-pills::-webkit-scrollbar { display:none; }
-        .home-pill { flex:0 0 auto; padding:8px 18px; border-radius:999px; border:1px solid rgba(255,255,255,0.22); background:transparent; color:var(--text-main); font-size:13.5px; font-weight:600; }
-        .home-pill.active { background:var(--text-main); color:var(--bg-main); border-color:var(--text-main); }
     </style>
 
     <link rel="manifest" href="manifest.json">
@@ -1221,8 +1208,8 @@
            rimpicciolimento riservato alle righe canzone, mantiene le dimensioni
            originali (cerchio 64px già invariato) e il divisore alla sua vecchia
            posizione, coerente col cerchio più grande. */
-        .track-row-artist .text-sm { font-size:15px; }
-        .track-row-artist .text-xs { font-size:12.5px; }
+        .track-row-artist .text-sm { font-size:14.5px; }
+        .track-row-artist .text-xs { font-size:12px; }
         .track-row-artist::after { left:76px; }
         .track-row:last-child::after { display:none; }
 
@@ -1952,6 +1939,22 @@
         #myPlaylistsRow .chart-card .chart-card-thumb { display:flex; align-items:center; justify-content:center; font-size:26px; color:var(--text-muted); overflow:hidden; }
         #myPlaylistsRow .chart-card .sbx-sp-badge { position:absolute; right:6%; bottom:26%; font-size:15px; color:var(--accent); }
         #myPlaylistsRow .chart-card { position:relative; }
+
+        /* --- PROVA home stile reference: titolo a sinistra, icone a destra --- */
+        .home-header-row { display:flex; align-items:center; justify-content:space-between; position:relative; }
+        .app-title { position:static; transform:none; text-align:left; font-size:26px; font-weight:800; letter-spacing:.01em; pointer-events:auto; }
+        .home-header-icons { display:flex; align-items:center; gap:4px; margin-left:auto; }
+        .home-header-icons .menu-icon-btn, .home-header-icons .update-btn { width:40px; height:40px; background:transparent; color:var(--text-main); font-size:19px; margin:0; }
+        .search-pill { margin-top:14px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); padding:13px 18px; gap:12px; }
+        .search-pill .mag-btn { color:var(--text-main); opacity:.75; font-size:16px; }
+        #searchInput { color:var(--text-main) !important; font-size:15px !important; }
+        #searchInput::placeholder { color:var(--text-main); opacity:.55; }
+        .home-pills { display:flex; gap:8px; margin-top:14px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; }
+        .home-pills::-webkit-scrollbar { display:none; }
+        .home-pill { flex:0 0 auto; padding:8px 18px; border-radius:999px; border:1px solid rgba(255,255,255,0.22); background:transparent; color:var(--text-main); font-size:13.5px; font-weight:600; }
+        .home-pill.active { background:var(--text-main); color:var(--bg-main); border-color:var(--text-main); }
+        #trackList .track-row p:first-of-type { font-size:14.5px !important; }
+        #trackList .track-row p:last-of-type { font-size:12px !important; }
     </style>
     <script>
     // App Android (Capacitor): il WebView non mostra la notifica multimediale e a schermo spento
