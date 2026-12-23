@@ -8834,6 +8834,7 @@
             try {
                 return await attempt('best');
             } catch (err) {
+                if (String((err && err.message) || err).includes('annullato')) throw err;
                 // Se la migliore traccia (di solito Opus) non si decodifica sul telefono,
                 // ripiega sulla AAC/M4A, che Android decodifica sempre.
                 return attempt('m4a');
@@ -8843,15 +8844,16 @@
         async function runSingleMp3Download(track) {
             if (mp3DownloadBusy) { showToast('Download già in corso'); return; }
             mp3DownloadBusy = true;
-            nativeHttp()?.setDownloadNotification?.({ title: 'Scarico canzone', text: track.title, percent: 0, ongoing: true });
+            nativeHttp()?.setDownloadNotification?.({ title: 'Download in corso', text: track.title, percent: 0, ongoing: true });
             try {
                 const res = await downloadTrackMp3(track, nowPlayingIndex, '', nowPlayingListTitle || currentLoadedTitle || '', 0,
-                    { title: 'Scarico canzone', text: track.title, base: 0, span: 100 });
+                    { title: 'Download in corso', text: track.title, base: 0, span: 100 });
                 nativeHttp()?.setDownloadNotification?.({ title: 'Download completato', text: track.title, percent: 100, ongoing: false });
                 showToast(`MP3 salvato in ${res.folder || 'Download/Sbixify'}`);
             } catch (err) {
-                nativeHttp()?.setDownloadNotification?.({ title: 'Download non riuscito', text: track.title, percent: -1, ongoing: false });
-                showToast('Download MP3 fallito: ' + String((err && err.message) || err).slice(0, 90));
+                const cancelled = String((err && err.message) || err).includes('annullato');
+                nativeHttp()?.setDownloadNotification?.({ title: cancelled ? 'Download annullato' : 'Download non riuscito', text: track.title, percent: -1, ongoing: false });
+                showToast(cancelled ? 'Download annullato' : 'Download MP3 fallito: ' + String((err && err.message) || err).slice(0, 90));
             } finally {
                 mp3DownloadBusy = false;
             }
@@ -8863,17 +8865,22 @@
             if (!tracks.length) { showToast('Nessuna canzone da scaricare'); return; }
             const playlistTitle = currentLoadedTitle || 'Playlist';
             mp3DownloadBusy = true;
-            nativeHttp()?.setDownloadNotification?.({ title: 'Scarico playlist', text: playlistTitle, percent: 0, ongoing: true });
+            nativeHttp()?.setDownloadNotification?.({ title: 'Download in corso', text: `Playlist · ${playlistTitle}`, percent: 0, ongoing: true });
             let done = 0;
             let failed = 0;
             try {
                 for (let i = 0; i < tracks.length; i++) {
                     try {
                         await downloadTrackMp3(tracks[i], i, playlistTitle, playlistTitle, i + 1,
-                            { title: 'Scarico playlist', text: `${i + 1}/${tracks.length} · ${tracks[i].title}`,
+                            { title: 'Download in corso', text: `Playlist · ${i + 1}/${tracks.length} · ${tracks[i].title}`,
                               base: Math.round(i * 100 / tracks.length), span: Math.max(1, Math.round(100 / tracks.length)) });
                         done++;
                     } catch (err) {
+                        if (String((err && err.message) || err).includes('annullato')) {
+                            nativeHttp()?.setDownloadNotification?.({ title: 'Download annullato', text: playlistTitle, percent: -1, ongoing: false });
+                            showToast('Download annullato');
+                            return;
+                        }
                         failed++;
                         console.warn('Download MP3 fallito', tracks[i].title, err);
                     }

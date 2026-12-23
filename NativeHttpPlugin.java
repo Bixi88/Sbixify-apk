@@ -12,6 +12,8 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.IntentFilter;
 import android.database.Cursor;
 import android.content.pm.ActivityInfo;
@@ -2063,6 +2065,14 @@ public class NativeHttpPlugin extends Plugin {
     private void postUpdateNotification(String title, String text, PendingIntent pi) {
         try {
             Context ctx = getContext();
+            if (cancelDownloadReceiver == null) {
+                cancelDownloadReceiver = new BroadcastReceiver() {
+                    @Override public void onReceive(Context c, Intent i) { downloadCancelled = true; }
+                };
+                IntentFilter filter = new IntentFilter(ACTION_CANCEL_DOWNLOAD);
+                if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(cancelDownloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                else ctx.registerReceiver(cancelDownloadReceiver, filter);
+            }
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) {
                 return;
@@ -2101,6 +2111,9 @@ public class NativeHttpPlugin extends Plugin {
     private native void lameClose(long handle);
 
     private static final int DOWNLOAD_NOTIFICATION_ID = 90210;
+    private static final String ACTION_CANCEL_DOWNLOAD = "it.sbixify.app.CANCEL_DOWNLOAD";
+    private volatile boolean downloadCancelled = false;
+    private BroadcastReceiver cancelDownloadReceiver;
     private int lastDownloadNotificationPercent = -2;
     private long lastDownloadNotificationAt = 0;
 
@@ -2121,6 +2134,14 @@ public class NativeHttpPlugin extends Plugin {
             lastDownloadNotificationPercent = percent;
             lastDownloadNotificationAt = now;
             Context ctx = getContext();
+            if (cancelDownloadReceiver == null) {
+                cancelDownloadReceiver = new BroadcastReceiver() {
+                    @Override public void onReceive(Context c, Intent i) { downloadCancelled = true; }
+                };
+                IntentFilter filter = new IntentFilter(ACTION_CANCEL_DOWNLOAD);
+                if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(cancelDownloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                else ctx.registerReceiver(cancelDownloadReceiver, filter);
+            }
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
             Notification.Builder b;
@@ -2144,6 +2165,11 @@ public class NativeHttpPlugin extends Plugin {
                     .setOngoing(ongoing)
                     .setAutoCancel(!ongoing);
             if (percent >= 0) b.setProgress(100, Math.min(100, percent), false);
+            if (ongoing) {
+                Intent cancel = new Intent(ACTION_CANCEL_DOWNLOAD).setPackage(ctx.getPackageName());
+                b.addAction(new Notification.Action.Builder(null, "Annulla",
+                        PendingIntent.getBroadcast(ctx, 90211, cancel, flags)).build());
+            }
             nm.notify(DOWNLOAD_NOTIFICATION_ID, b.build());
         } catch (Exception ignored) {
         }
@@ -2170,6 +2196,7 @@ public class NativeHttpPlugin extends Plugin {
         final String notificationText = call.getString("notificationText", title);
         final int progressBase = Math.max(0, Math.min(100, call.getInt("progressBase", 0)));
         final int progressSpan = Math.max(1, Math.min(100, call.getInt("progressSpan", 100)));
+        downloadCancelled = false;
         new Thread(() -> {
             File source = null;
             try {
@@ -2218,6 +2245,7 @@ public class NativeHttpPlugin extends Plugin {
                 long written;
                 try (InputStream in = c.getInputStream()) { written = copyStream(in, fos); }
                 c.disconnect();
+                if (downloadCancelled) throw new IOException("Download annullato");
                 if (written <= 0) break;
                 offset += written;
                 if (progress != null && total > 0) progress.accept((int) Math.min(100, offset * 100 / total));
@@ -2324,6 +2352,7 @@ public class NativeHttpPlugin extends Plugin {
             long durationUs = format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) : 0;
             int lastProgress = -1;
             while (!outputDone) {
+                    if (downloadCancelled) throw new IOException("Download annullato");
                 if (!inputDone) {
                     int inIndex = codec.dequeueInputBuffer(10000);
                     if (inIndex >= 0) {
