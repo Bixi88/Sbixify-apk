@@ -5879,8 +5879,7 @@
                 const count = (appState.tracks || []).length;
                 if (!count) { showToast('Nessuna canzone da scaricare'); return; }
                 openDownloadConfirm('playlist',
-                    `${currentLoadedTitle || 'Playlist'} — ${count} canzoni.
-MP3 con titolo, artista e copertina, in Download/Sbixify.`,
+                    `${currentLoadedTitle || 'Playlist'} — ${count} canzoni`,
                     () => runPlaylistMp3Download());
             });
             document.getElementById('downloadConfirmCancel').addEventListener('click', closeDownloadConfirm);
