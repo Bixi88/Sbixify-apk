@@ -26,6 +26,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
+import android.media.MediaMetadataRetriever;
 import android.media.MediaFormat;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
@@ -2387,6 +2388,17 @@ public class NativeHttpPlugin extends Plugin {
             int pcmEncoding = 2; // PCM 16 bit
             long framesWritten = 0;
             long durationUs = format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) : 0;
+            if (durationUs <= 0) {
+                MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                try {
+                    retriever.setDataSource(source.getAbsolutePath());
+                    String d = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                    if (d != null) durationUs = Long.parseLong(d) * 1000L;
+                } catch (Exception ignored) {
+                } finally {
+                    try { retriever.release(); } catch (Exception ignored) {}
+                }
+            }
             int lastProgress = -1;
             while (!outputDone) {
                     if (downloadCancelled) throw new IOException("Download annullato");
@@ -2399,8 +2411,13 @@ public class NativeHttpPlugin extends Plugin {
                             codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             inputDone = true;
                         } else {
-                            codec.queueInputBuffer(inIndex, 0, size, extractor.getSampleTime(), 0);
+                            long sampleTime = extractor.getSampleTime();
+                            codec.queueInputBuffer(inIndex, 0, size, sampleTime, 0);
                             extractor.advance();
+                            if (progress != null && durationUs > 0 && sampleTime > 0) {
+                                int pct = (int) Math.min(100, sampleTime * 100 / durationUs);
+                                if (pct != lastProgress) { lastProgress = pct; progress.accept(pct); }
+                            }
                         }
                     }
                 }
