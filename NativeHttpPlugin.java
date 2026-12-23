@@ -2253,18 +2253,34 @@ public class NativeHttpPlugin extends Plugin {
         call.resolve();
     }
 
-    private synchronized void showDownloadNotification(String title, String text, int percent, boolean ongoing) {
+    private int lastDownloadNotificationBar = 0;
+    private String lastDownloadNotificationText = "";
+
+    private void showDownloadNotification(String title, String text, int percent, boolean ongoing) {
+        showDownloadNotification(title, text, percent, percent, ongoing);
+    }
+
+    /** percent = avanzamento totale (numero in %), bar = avanzamento della canzone (barra), in millesimi. */
+    private synchronized void showDownloadNotification(String title, String text, int percent, int bar, boolean ongoing) {
         try {
             long now = System.currentTimeMillis();
             // Android scarta gli aggiornamenti troppo fitti (circa 5 al secondo): la barra si blocca.
             long wait = 350 - (now - lastDownloadNotificationAt);
             if (ongoing) {
-                if (wait > 0) return;
+                if (wait > 0) {
+                    if (bar < 1000) return;
+                    Thread.sleep(wait); // la barra piena di fine canzone si deve vedere
+                }
+                // la barra riparte da zero solo quando cambia canzone
+                if (text.equals(lastDownloadNotificationText)) bar = Math.max(bar, lastDownloadNotificationBar);
+                lastDownloadNotificationText = text;
+                lastDownloadNotificationBar = bar;
                 percent = Math.max(percent, lastDownloadNotificationPercent); // mai all'indietro
                 lastDownloadNotificationPercent = percent;
             } else {
                 if (wait > 0) Thread.sleep(wait); // il messaggio finale non deve essere scartato
                 lastDownloadNotificationPercent = -2;
+                lastDownloadNotificationText = "";
             }
             lastDownloadNotificationAt = System.currentTimeMillis();
             Context ctx = getContext();
@@ -2299,7 +2315,7 @@ public class NativeHttpPlugin extends Plugin {
                     .setOngoing(ongoing)
                     .setAutoCancel(!ongoing);
             if (percent >= 0) {
-                b.setProgress(1000, Math.min(1000, percent), false);
+                b.setProgress(1000, Math.max(0, Math.min(1000, bar)), false);
                 if (ongoing) b.setSubText(Math.min(100, percent / 10) + "%");
             }
             if (ongoing) {
@@ -2344,11 +2360,15 @@ public class NativeHttpPlugin extends Plugin {
                 source = File.createTempFile("sbixify-audio-", ".tmp", getContext().getCacheDir());
                 downloadAudioSource(url, userAgent, source, pct ->
                         showDownloadNotification(notificationTitle, notificationText,
-                                (int) Math.round((progressBase + progressSpan * pct * 0.6 / 100.0) * 10), true));
+                                (int) Math.round((progressBase + progressSpan * pct * 0.6 / 100.0) * 10),
+                                pct * 6, true));
                 String filename = mp3Filename(artist, title);
                 saveMp3ToDownloads(source, filename, folder, title, artist, album, artwork, trackNumber, pct ->
                         showDownloadNotification(notificationTitle, notificationText,
-                                (int) Math.round((progressBase + progressSpan * (60 + pct * 0.39) / 100.0) * 10), true));
+                                (int) Math.round((progressBase + progressSpan * (60 + pct * 0.39) / 100.0) * 10),
+                                600 + pct * 39 / 10, true));
+                showDownloadNotification(notificationTitle, notificationText,
+                        (int) Math.round((progressBase + progressSpan) * 10), 1000, true);
                 JSObject res = new JSObject();
                 res.put("filename", filename);
                 res.put("folder", folder == null || folder.isEmpty() ? "Download/Sbixify" : "Download/Sbixify/" + safePathPart(folder));
