@@ -1015,15 +1015,15 @@
         .results-header {
             position: sticky; top: 0; z-index: 25;
             display:flex; flex-direction:column; align-items:stretch; gap:2px;
-            padding:calc(env(safe-area-inset-top, 0px) + 4px) 18px 6px;
+            padding:calc(env(safe-area-inset-top, 0px) + 2px) 18px 6px;
             transform: translateZ(0);
         }
-        .results-actions { display:flex; align-items:center; gap:10px; margin-top:12px; }
+        .results-actions { display:flex; align-items:center; gap:10px; margin-top:6px; }
         .results-play-btn { display:flex; align-items:center; gap:9px; padding:8px 20px; border-radius:999px;
             background:var(--immersive-accent, #fff); color:var(--immersive-accent-text, #111);
             font-size:14px; font-weight:800; border:none; cursor:pointer; }
         .results-play-btn:active { transform:scale(.96); }
-        #resultsMeta { font-size:12px; color:var(--text-muted); font-weight:600; margin-top:3px; }
+        #resultsMeta { font-size:12px; color:var(--text-muted); font-weight:600; margin-top:1px; }
         .track-duration { font-size:12.5px; color:var(--text-muted); font-weight:600; flex:0 0 auto; }
         /* Stesso schema del .home-header qui sopra: sfondo pieno + dissolvenza tramite
            pseudo-elementi figli, sempre disegnati nell'ordine giusto rispetto alla
@@ -1047,8 +1047,8 @@
            stacking tra contenitori con overflow diversi. I due elementi vuoti che
            c'erano prima nell'HTML sono stati rimossi, non servono più. */
         .results-header .back-btn { width:32px; height:32px; margin-left:-6px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); flex:0 0 auto; }
-        .results-header .rt { font-size:25px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:10px; color: var(--text-main); }
-        .results-header { gap:8px; }
+        .results-header .rt { font-size:25px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:5px; color: var(--text-main); }
+        .results-header { gap:4px; }
         #downloadConfirmModal { position:fixed; inset:0; z-index:220; display:none; align-items:center; justify-content:center; padding:24px; background:rgba(0,0,0,.55); }
         #downloadConfirmModal.active { display:flex; }
         .download-confirm-card { width:min(360px,100%); border-radius:22px; padding:22px; background:var(--bg-card); color:var(--text-main); box-shadow:0 24px 60px rgba(0,0,0,.5); }
