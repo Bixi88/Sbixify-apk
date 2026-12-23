@@ -8865,15 +8865,15 @@
             if (!tracks.length) { showToast('Nessuna canzone da scaricare'); return; }
             const playlistTitle = currentLoadedTitle || 'Playlist';
             mp3DownloadBusy = true;
-            nativeHttp()?.setDownloadNotification?.({ title: 'Download in corso', text: `Playlist · ${playlistTitle}`, percent: 0, ongoing: true });
+            nativeHttp()?.setDownloadNotification?.({ title: 'Download in corso', text: playlistTitle, percent: 0, ongoing: true });
             let done = 0;
             let failed = 0;
             try {
                 for (let i = 0; i < tracks.length; i++) {
                     try {
                         await downloadTrackMp3(tracks[i], i, playlistTitle, playlistTitle, i + 1,
-                            { title: 'Download in corso', text: `Playlist · ${i + 1}/${tracks.length} · ${tracks[i].title}`,
-                              base: Math.round(i * 100 / tracks.length), span: Math.max(1, Math.round(100 / tracks.length)) });
+                            { title: 'Download in corso', text: `${playlistTitle} · ${i + 1}/${tracks.length} · ${tracks[i].title}`,
+                              base: 0, span: 100 });
                         done++;
                     } catch (err) {
                         if (String((err && err.message) || err).includes('annullato')) {

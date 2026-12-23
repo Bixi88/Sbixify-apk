@@ -2122,7 +2122,7 @@ public class NativeHttpPlugin extends Plugin {
     public void setDownloadNotification(PluginCall call) {
         showDownloadNotification(call.getString("title", "Download"),
                 call.getString("text", ""),
-                call.getInt("percent", -1),
+                call.getInt("percent", -1) < 0 ? -1 : call.getInt("percent", -1) * 10,
                 Boolean.TRUE.equals(call.getBoolean("ongoing", false)));
         call.resolve();
     }
@@ -2164,10 +2164,13 @@ public class NativeHttpPlugin extends Plugin {
                     .setOnlyAlertOnce(true)
                     .setOngoing(ongoing)
                     .setAutoCancel(!ongoing);
-            if (percent >= 0) b.setProgress(100, Math.min(100, percent), false);
+            if (percent >= 0) {
+                b.setProgress(1000, Math.min(1000, percent), false);
+                if (ongoing) b.setSubText(Math.min(100, percent / 10) + "%");
+            }
             if (ongoing) {
                 Intent cancel = new Intent(ACTION_CANCEL_DOWNLOAD).setPackage(ctx.getPackageName());
-                b.addAction(new Notification.Action.Builder(null, "Annulla",
+                b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Annulla",
                         PendingIntent.getBroadcast(ctx, 90211, cancel, flags)).build());
             }
             nm.notify(DOWNLOAD_NOTIFICATION_ID, b.build());
@@ -2194,8 +2197,8 @@ public class NativeHttpPlugin extends Plugin {
         final int trackNumber = call.getInt("trackNumber", 0);
         final String notificationTitle = call.getString("notificationTitle", "Scarico canzone");
         final String notificationText = call.getString("notificationText", title);
-        final int progressBase = Math.max(0, Math.min(100, call.getInt("progressBase", 0)));
-        final int progressSpan = Math.max(1, Math.min(100, call.getInt("progressSpan", 100)));
+        final double progressBase = Math.max(0, Math.min(100, call.getDouble("progressBase", 0.0)));
+        final double progressSpan = Math.max(0.1, Math.min(100, call.getDouble("progressSpan", 100.0)));
         downloadCancelled = false;
         new Thread(() -> {
             File source = null;
@@ -2203,11 +2206,11 @@ public class NativeHttpPlugin extends Plugin {
                 source = File.createTempFile("sbixify-audio-", ".tmp", getContext().getCacheDir());
                 downloadAudioSource(url, userAgent, source, pct ->
                         showDownloadNotification(notificationTitle, notificationText,
-                                progressBase + (int) Math.round(progressSpan * pct * 0.6 / 100.0), true));
+                                (int) Math.round((progressBase + progressSpan * pct * 0.6 / 100.0) * 10), true));
                 String filename = mp3Filename(artist, title);
                 saveMp3ToDownloads(source, filename, folder, title, artist, album, artwork, trackNumber, pct ->
                         showDownloadNotification(notificationTitle, notificationText,
-                                progressBase + (int) Math.round(progressSpan * (60 + pct * 0.39) / 100.0), true));
+                                (int) Math.round((progressBase + progressSpan * (60 + pct * 0.39) / 100.0) * 10), true));
                 JSObject res = new JSObject();
                 res.put("filename", filename);
                 res.put("folder", folder == null || folder.isEmpty() ? "Download/Sbixify" : "Download/Sbixify/" + safePathPart(folder));
