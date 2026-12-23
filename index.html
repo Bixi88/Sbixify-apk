@@ -6027,68 +6027,49 @@
 
 
         // ---- Morph mini-player <-> Now Playing ----
-        // Il mini-player (accento chiaro) diventa la Now Playing (scura): all'andata
-        // cambia colore subito da piccolo e poi si espande fino in cima; al ritorno
-        // schiarisce gradualmente per tutto il morph. La cover sfuma nello sfondo
-        // senza bordo netto, così non resta nessuna linea a metà schermo.
-        let morphRunning = false;
-        function morphOverlay(opening) {
-            if (morphRunning || window.matchMedia('(orientation: landscape)').matches) return false;
-            if (!miniPlayer.classList.contains('visible')) return false;
-            const mini = miniPlayer.getBoundingClientRect();
-            const imgEl = document.getElementById('miniPlayerImg');
-            const bgImg = document.getElementById('immersiveBgImg');
-            const src = (bgImg && bgImg.src) || (imgEl && imgEl.src) || '';
-            if (!src) return false;
-            morphRunning = true;
-            const cs = getComputedStyle(document.documentElement);
-            const accent = getComputedStyle(miniPlayer).backgroundColor;
-            const dark = cs.getPropertyValue('--immersive-color').trim() || '#111';
-            const ov = document.createElement('div');
-            ov.style.cssText = 'position:fixed;z-index:110;pointer-events:auto;overflow:hidden;will-change:left,top,width,height,background-color;border-radius:24px;';
-            ov.style.backgroundColor = opening ? accent : dark;
-            const cover = document.createElement('img');
-            cover.src = src;
-            cover.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:80%;object-fit:cover;filter:contrast(1.2) saturate(1.4) brightness(.94);-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent 98%);mask-image:linear-gradient(to bottom,#000 55%,transparent 98%);will-change:transform,opacity;';
-            ov.appendChild(cover);
-            const title = document.createElement('div');
-            title.textContent = document.getElementById('miniPlayerTitle')?.textContent || '';
-            title.style.cssText = 'position:absolute;left:24px;bottom:24%;right:24px;color:#fff;font-weight:700;font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;will-change:transform,opacity;';
-            ov.appendChild(title);
-            document.body.appendChild(ov);
-            const dur = opening ? 520 : 560;
-            const ease = 'cubic-bezier(.22,1,.36,1)';
-            const geoMini = { left: mini.left + 'px', top: mini.top + 'px', width: mini.width + 'px', height: mini.height + 'px', borderRadius: '24px' };
-            const geoFull = { left: '0px', top: '0px', width: innerWidth + 'px', height: innerHeight + 'px', borderRadius: '0px' };
-            Object.assign(ov.style, opening ? geoMini : geoFull);
-            // La sheet vera resta nascosta durante il morph: si vede solo l'overlay,
-            // niente controlli che compaiono attraverso, niente tocchi che arrivano sotto.
-            nowPlayingSheet.style.visibility = 'hidden';
-            miniPlayer.style.visibility = 'hidden';
-            ov.animate([opening ? geoMini : geoFull, opening ? geoFull : geoMini],
-                { duration: dur, easing: ease, fill: 'forwards' });
-            // Colore: andata subito (da piccolo), ritorno graduale per tutto il morph
-            ov.animate(opening ? [
-                { backgroundColor: accent, offset: 0 },
-                { backgroundColor: dark, offset: .38 },
-                { backgroundColor: dark, offset: 1 }
-            ] : [
-                { backgroundColor: dark, offset: 0 },
-                { backgroundColor: accent, offset: 1 }
-            ], { duration: dur, easing: 'ease', fill: 'forwards' });
-            cover.animate([
-                { transform: opening ? 'translateY(38%) scale(.55)' : 'translateY(0) scale(1)', opacity: opening ? .35 : 1 },
-                { transform: opening ? 'translateY(0) scale(1)' : 'translateY(38%) scale(.55)', opacity: opening ? 1 : .35 }
-            ], { duration: dur, easing: ease, fill: 'forwards' });
-            title.animate([
-                { transform: opening ? 'translateY(120px)' : 'translateY(0)', opacity: opening ? 0 : 1 },
-                { transform: opening ? 'translateY(0)' : 'translateY(120px)', opacity: opening ? 1 : 0 }
-            ], { duration: dur, easing: ease, fill: 'forwards' });
-            setTimeout(() => {
-                ov.remove(); morphRunning = false;
-                nowPlayingSheet.style.visibility = '';
-                miniPlayer.style.visibility = '';
-            }, dur + 30);
+        // Si anima la Now Playing VERA (nessuna copia finta): parte ritagliata sulla
+        // forma del mini-player e si allarga fino a tutto schermo. Il colore chiaro
+        // del mini-player è un velo che sfuma sopra la sheet.
+        let morphAnims = [];
+        let morphGen = 0;
+        function stopMorph() {
+            morphGen++;
+            morphAnims.forEach(a => a.cancel());
+            morphAnims = [];
+            document.getElementById('morphVeil')?.remove();
+        }
+        function morphSheet(opening, onDone) {
+            stopMorph();
+            if (window.matchMedia('(orientation: landscape)').matches) return false;
+            if (!miniPlayer.classList.contains('visible') || !nowPlayingSheet.animate) return false;
+            const m = miniPlayer.getBoundingClientRect();
+            const w = window.innerWidth;
+            const h = nowPlayingSheet.offsetHeight || window.innerHeight;
+            const small = {
+                transform: `translate3d(0, ${m.top - h}px, 0)`,
+                clipPath: `inset(0px ${w - m.right}px ${h - m.height}px ${m.left}px round 24px)`
+            };
+            const full = {
+                transform: `translate3d(0, ${-h}px, 0)`,
+                clipPath: 'inset(0px 0px 0px 0px round 0px)'
+            };
+            const veil = document.createElement('div');
+            veil.id = 'morphVeil';
+            veil.style.cssText = 'position:absolute;inset:0;z-index:999;pointer-events:none;';
+            veil.style.backgroundColor = getComputedStyle(miniPlayer).backgroundColor;
+            nowPlayingSheet.appendChild(veil);
+            const timing = { duration: opening ? 420 : 340, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' };
+            const main = nowPlayingSheet.animate(opening ? [small, full] : [full, small], timing);
+            const fade = veil.animate(opening
+                ? [{ opacity: 1, offset: 0 }, { opacity: 0, offset: .45 }, { opacity: 0, offset: 1 }]
+                : [{ opacity: 0, offset: 0 }, { opacity: 0, offset: .4 }, { opacity: 1, offset: 1 }], timing);
+            morphAnims = [main, fade];
+            const gen = morphGen;
+            main.onfinish = () => {
+                if (gen !== morphGen) return;
+                if (onDone) onDone();
+                stopMorph();
+            };
             return true;
         }
 
@@ -6097,11 +6078,13 @@
             if (window.matchMedia('(orientation: landscape)').matches) return;
             // Riparte sempre dalla posizione reale attuale (utile se arriva subito dopo un
             // trascinamento interrotto a metà), animando da lì fino a completamente aperta.
-            const morphing = morphOverlay(true);
+            stopMorph();
             const startPercent = getSheetCurrentPercentY();
             nowPlayingSheet.style.transition = 'none';
             nowPlayingSheet.style.transform = `translate3d(0, ${startPercent}%, 0)`;
             void nowPlayingSheet.offsetHeight;
+            // Morph solo se si parte da chiusa (non dopo un trascinamento a metà).
+            const morphing = startPercent > -2 && morphSheet(true);
             nowPlayingSheet.style.transition = morphing ? 'none' : 'transform 0.38s cubic-bezier(0.22, 1, 0.36, 1)';
             nowPlayingSheet.classList.add('expanded');
             nowPlayingSheet.style.transform = '';
@@ -6132,15 +6115,15 @@
         // la usa il tasto/gesto indietro (popstate o nativo) per avere sempre la stessa animazione
         // della chiusura col trascinamento o col pulsante.
         function collapseNowPlayingSheetAnimated() {
-            if (morphOverlay(false)) {
-                setTimeout(() => {
-                    nowPlayingSheet.style.transition = 'none';
-                    nowPlayingSheet.classList.remove('expanded');
-                    nowPlayingSheet.style.transform = '';
-                }, 540);
-                return;
-            }
+            stopMorph();
             const startPercent = getSheetCurrentPercentY();
+            const closed = () => {
+                nowPlayingSheet.style.transition = 'none';
+                nowPlayingSheet.classList.remove('expanded');
+                nowPlayingSheet.style.transform = '';
+            };
+            // Morph solo se è completamente aperta; dopo un trascinamento continua a scorrere giù.
+            if (startPercent < -98 && morphSheet(false, closed)) return;
             nowPlayingSheet.style.transition = 'none';
             nowPlayingSheet.style.transform = `translate3d(0, ${startPercent}%, 0)`;
             void nowPlayingSheet.offsetHeight;
