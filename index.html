@@ -93,6 +93,20 @@
            comparisse sempre. Definendola già qui, subito, non dipende più dai tempi
            del CDN. */
         .hidden { display: none !important; }
+
+        /* --- PROVA home stile reference: titolo a sinistra, icone a destra --- */
+        .home-header-row { display:flex; align-items:center; justify-content:space-between; position:relative; }
+        .app-title { position:static; transform:none; text-align:left; font-size:26px; font-weight:800; letter-spacing:.01em; pointer-events:auto; }
+        .home-header-icons { display:flex; align-items:center; gap:4px; margin-left:auto; }
+        .home-header-icons .menu-icon-btn, .home-header-icons .update-btn { width:40px; height:40px; background:transparent; color:var(--text-main); font-size:19px; margin:0; }
+        .search-pill { margin-top:14px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); padding:13px 18px; gap:12px; }
+        .search-pill .mag-btn { color:var(--text-main); opacity:.75; font-size:16px; }
+        #searchInput { color:var(--text-main) !important; font-size:15px !important; }
+        #searchInput::placeholder { color:var(--text-main); opacity:.55; }
+        .home-pills { display:flex; gap:8px; margin-top:14px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; }
+        .home-pills::-webkit-scrollbar { display:none; }
+        .home-pill { flex:0 0 auto; padding:8px 18px; border-radius:999px; border:1px solid rgba(255,255,255,0.22); background:transparent; color:var(--text-main); font-size:13.5px; font-weight:600; }
+        .home-pill.active { background:var(--text-main); color:var(--bg-main); border-color:var(--text-main); }
     </style>
 
     <link rel="manifest" href="manifest.json">
@@ -1047,8 +1061,8 @@
            stacking tra contenitori con overflow diversi. I due elementi vuoti che
            c'erano prima nell'HTML sono stati rimossi, non servono più. */
         .results-header .back-btn { width:36px; height:28px; margin-left:-8px; display:flex; align-items:center; justify-content:center; background:transparent; flex:0 0 auto; }
-        .results-header .rt { font-size:25px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:5px; color: var(--text-main); }
-        .results-header { gap:4px; }
+        .results-header .rt { font-size:25px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:2px; color: var(--text-main); }
+        .results-header { gap:2px; }
         #downloadConfirmModal { position:fixed; inset:0; z-index:220; display:none; align-items:center; justify-content:center; padding:24px; background:rgba(0,0,0,.55); }
         #downloadConfirmModal.active { display:flex; }
         .download-confirm-card { width:min(360px,100%); border-radius:22px; padding:22px; background:var(--bg-card); color:var(--text-main); box-shadow:0 24px 60px rgba(0,0,0,.5); }
@@ -2082,15 +2096,17 @@
                          mantiene sempre la sua altezza naturale (niente più vuoti). -->
                     <div class="home-header" id="homeHeader">
                         <div class="home-header-row">
-                            <button id="apiConfigBtn" class="menu-icon-btn" title="Impostazioni">
-                                <span class="menu-bars"><span></span><span></span></span>
-                                <span id="apiErrorBadge" class="error-badge hidden" title="Servizio di ricerca non disponibile"></span>
-                            </button>
                             <h1 class="app-title display"><span class="custom-text-accent">S</span>BIXI<span class="custom-text-accent">FY</span></h1>
-                            <button id="appUpdateBtn" class="hidden update-btn" title="Aggiorna App">
-                                <i class="fa-solid fa-arrows-rotate text-sm"></i>
-                                <span class="update-dot"></span>
-                            </button>
+                            <div class="home-header-icons">
+                                <button id="appUpdateBtn" class="update-btn" title="Aggiornamenti">
+                                    <i class="fa-regular fa-bell"></i>
+                                    <span class="update-dot hidden"></span>
+                                </button>
+                                <button id="apiConfigBtn" class="menu-icon-btn" title="Impostazioni">
+                                    <i class="fa-solid fa-gear"></i>
+                                    <span id="apiErrorBadge" class="error-badge hidden" title="Servizio di ricerca non disponibile"></span>
+                                </button>
+                            </div>
                         </div>
 
                         <div class="search-pill" id="searchContainer">
@@ -2100,6 +2116,14 @@
                             <input type="search" id="searchInput" placeholder="Cosa vuoi ascoltare oggi?"
                                 autocomplete="off" autocorrect="off" spellcheck="false"
                                 data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other">
+                        </div>
+
+                        <div class="home-pills" id="homePills">
+                            <button class="home-pill active" data-target="top">Tutto</button>
+                            <button class="home-pill" data-target="recentGrid">Playlist</button>
+                            <button class="home-pill" data-target="recentTracksSection">Canzoni</button>
+                            <button class="home-pill" data-target="chartsSection">Classifiche</button>
+                            <button class="home-pill" data-target="artistsItSection">Artisti</button>
                         </div>
 
                         <button id="pwaInstallBtn" class="hidden absolute top-2 right-2 text-[#1a1305] font-bold text-[10px] px-3 py-1.5 rounded-full active:scale-95 transition-transform custom-bg-accent z-50">
@@ -12433,6 +12457,21 @@
         }
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
     })();
+
+        document.querySelectorAll('.home-pill').forEach(pill => {
+            pill.addEventListener('click', () => {
+                document.querySelectorAll('.home-pill').forEach(x => x.classList.remove('active'));
+                pill.classList.add('active');
+                const home = document.getElementById('homeView');
+                const header = document.getElementById('homeHeader');
+                if (pill.dataset.target === 'top') { home.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+                const el = document.getElementById(pill.dataset.target);
+                if (!el || el.classList.contains('hidden')) return;
+                const top = el.getBoundingClientRect().top - home.getBoundingClientRect().top + home.scrollTop
+                    - (header ? header.getBoundingClientRect().height : 0) - 8;
+                home.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+            });
+        });
     </script>
 </body>
 </html>
