@@ -19,6 +19,7 @@ import android.database.Cursor;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.PackageInstaller;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -1956,29 +1957,62 @@ public class NativeHttpPlugin extends Plugin {
             call.reject("indirizzo non valido");
             return;
         }
-        try {
-            DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+        // Come Live-City-Wallpaper: scarica l'APK direttamente in una sessione PackageInstaller,
+        // con percentuale, poi Android chiede una sola conferma di installazione.
+        new Thread(() -> {
+            PackageInstaller.Session session = null;
             try {
-                // Via l'APK scaricato la volta scorsa (se Android non lo lascia cancellare, pazienza)
-                new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                        "Sbixify-aggiornamento.apk").delete();
-            } catch (Exception ignored) {
+                Context ctx = getContext().getApplicationContext();
+                PackageInstaller installer = ctx.getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                        PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(ctx.getPackageName());
+                int sessionId = installer.createSession(params);
+                session = installer.openSession(sessionId);
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(30000);
+                c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("User-Agent", "Sbixify-Updater");
+                c.setRequestProperty("Accept", "application/octet-stream");
+                if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
+                long total = c.getContentLengthLong();
+                try (InputStream in = c.getInputStream();
+                     OutputStream out = session.openWrite("update.apk", 0, total > 0 ? total : -1L)) {
+                    byte[] buf = new byte[64 * 1024];
+                    long done = 0;
+                    int last = -1;
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        out.write(buf, 0, n);
+                        done += n;
+                        if (total > 0) {
+                            int pct = (int) Math.min(100, done * 100 / total);
+                            if (pct != last) {
+                                last = pct;
+                                JSObject e = new JSObject();
+                                e.put("percent", pct);
+                                notifyListeners("updateProgress", e);
+                            }
+                        }
+                    }
+                    session.fsync(out);
+                }
+                c.disconnect();
+                Intent result = new Intent(ctx, UpdateReceiver.class).setAction(UpdateReceiver.ACTION);
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+                session.commit(PendingIntent.getBroadcast(ctx, sessionId, result, flags).getIntentSender());
+                call.resolve();
+            } catch (Exception e) {
+                if (session != null) {
+                    try { session.abandon(); } catch (Exception ignored) {}
+                }
+                call.reject(e.getMessage() == null ? "aggiornamento fallito" : e.getMessage());
+            } finally {
+                if (session != null) session.close();
             }
-            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-            req.setTitle("Sbixify - aggiornamento");
-            req.setDescription("Download in corso: a fine download parte l'installazione");
-            req.setMimeType("application/vnd.android.package-archive");
-            // Solo l'avanzamento: a fine download la notifica la manda Sbixify, e il tocco installa davvero.
-            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Sbixify-aggiornamento.apk");
-            long id = dm.enqueue(req);
-            watchUpdateDownload(dm, id);
-            JSObject res = new JSObject();
-            res.put("id", id);
-            call.resolve(res);
-        } catch (Exception e) {
-            call.reject(String.valueOf(e.getMessage()));
-        }
+        }, "sbixify-update").start();
     }
 
     private BroadcastReceiver updateReceiver;

@@ -2509,7 +2509,7 @@
             <p id="downloadConfirmText"></p>
             <div class="download-confirm-actions">
                 <button id="downloadConfirmCancel" type="button">Annulla</button>
-                <button id="downloadConfirmOk" type="button">Scarica</button>
+                <button id="downloadConfirmOk" type="button">Scarica e installa</button>
             </div>
         </div>
     </div>
@@ -4581,15 +4581,28 @@
         // come in Chrome): a fine download l'app apre da sola l'installazione. Solo su richiesta.
         async function startUpdateDownload(url) {
             const np = nativeHttp();
+            const msg = document.getElementById('updateMsg');
+            const dl = document.getElementById('downloadUpdateBtn');
+            let listener = null;
             try {
                 if (np && np.downloadUpdate) {
+                    if (dl) dl.disabled = true;
+                    if (msg) msg.textContent = 'Scarico l\'aggiornamento… 0%';
+                    if (np.addListener) {
+                        listener = await np.addListener('updateProgress', (e) => {
+                            if (msg) msg.textContent = 'Scarico l\'aggiornamento… ' + Math.round((e && e.percent) || 0) + '%';
+                        });
+                    }
                     await np.downloadUpdate({ url: url });
-                    try { showToast('Download avviato: a fine download parte l\'installazione'); } catch (e) {}
+                    if (msg) msg.textContent = 'Conferma l\'installazione per completare.';
                 } else if (np && np.openUrl) {
                     await np.openUrl({ url: url });
                 }
             } catch (e) {
-                try { if (np && np.openUrl) await np.openUrl({ url: url }); } catch (e2) {}
+                if (msg) msg.textContent = 'Aggiornamento non riuscito: ' + ((e && e.message) || e);
+            } finally {
+                if (listener && listener.remove) listener.remove();
+                if (dl) dl.disabled = false;
             }
         }
 

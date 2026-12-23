@@ -82,6 +82,12 @@ if (!x.includes('BrowserStub')) {
   changed = true;
 }
 
+if (!x.includes('UpdateReceiver')) {
+  x = x.replace('</application>', () =>
+    '    <receiver android:name="it.sbixify.app.UpdateReceiver" android:exported="false" />\n    </application>');
+  changed = true;
+}
+
 if (changed) {
   fs.writeFileSync(p, x);
   console.log('AndroidManifest.xml aggiornato');
