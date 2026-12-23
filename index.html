@@ -1511,8 +1511,8 @@
         /* Il testo passa a nero o bianco (--immersive-accent-text, calcolato insieme al
            colore) a seconda di quanto risulta chiara la tonalità dominante, per restare
            leggibile anche su copertine chiare come nella reference. */
-        html.immersive .track-row.playing p.text-sm,
-        html.immersive .track-row.playing p.text-xs {
+        html.immersive .track-row.playing p,
+        html.immersive .track-row.playing .track-duration {
             color: var(--immersive-accent-text) !important;
             transition: color 0.45s ease;
         }
