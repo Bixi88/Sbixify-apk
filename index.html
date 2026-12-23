@@ -1015,15 +1015,15 @@
         .results-header {
             position: sticky; top: 0; z-index: 25;
             display:flex; flex-direction:column; align-items:stretch; gap:2px;
-            padding:calc(env(safe-area-inset-top, 0px) + 10px) 24px 14px;
+            padding:calc(env(safe-area-inset-top, 0px) + 8px) 20px 10px;
             transform: translateZ(0);
         }
-        .results-actions { display:flex; align-items:center; gap:14px; margin-top:16px; }
-        .results-play-btn { display:flex; align-items:center; gap:9px; padding:11px 26px; border-radius:999px;
+        .results-actions { display:flex; align-items:center; gap:12px; margin-top:18px; }
+        .results-play-btn { display:flex; align-items:center; gap:9px; padding:10px 22px; border-radius:999px;
             background:var(--immersive-accent, #fff); color:var(--immersive-accent-text, #111);
-            font-size:15px; font-weight:800; border:none; cursor:pointer; }
+            font-size:14px; font-weight:800; border:none; cursor:pointer; }
         .results-play-btn:active { transform:scale(.96); }
-        #resultsMeta { font-size:13px; color:var(--text-muted); font-weight:600; margin-top:5px; }
+        #resultsMeta { font-size:12.5px; color:var(--text-muted); font-weight:600; margin-top:5px; }
         .track-duration { font-size:12.5px; color:var(--text-muted); font-weight:600; flex:0 0 auto; }
         /* Stesso schema del .home-header qui sopra: sfondo pieno + dissolvenza tramite
            pseudo-elementi figli, sempre disegnati nell'ordine giusto rispetto alla
@@ -1036,7 +1036,7 @@
         }
         .results-header::after {
             content: ''; position: absolute; z-index: -1;
-            top: 100%; left: 0; right: 0; height: 56px;
+            top: 100%; left: 0; right: 0; height: 28px;
             background: linear-gradient(to bottom, var(--bg-main) 0%, transparent 100%);
             pointer-events: none;
         }
@@ -1046,8 +1046,8 @@
            .home-header/.results-header qui sopra, per evitare i problemi di clipping/
            stacking tra contenitori con overflow diversi. I due elementi vuoti che
            c'erano prima nell'HTML sono stati rimossi, non servono più. */
-        .results-header .back-btn { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); flex:0 0 auto; }
-        .results-header .rt { font-size:30px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:14px; color: var(--text-main); }
+        .results-header .back-btn { width:32px; height:32px; margin-left:-6px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); flex:0 0 auto; }
+        .results-header .rt { font-size:27px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:16px; color: var(--text-main); }
         .results-header { gap:8px; }
         #downloadConfirmModal { position:fixed; inset:0; z-index:220; display:none; align-items:center; justify-content:center; padding:24px; background:rgba(0,0,0,.55); }
         #downloadConfirmModal.active { display:flex; }
@@ -1058,7 +1058,7 @@
         .download-confirm-actions button { border-radius:999px; padding:10px 18px; font-size:13px; font-weight:800; }
         #downloadConfirmCancel { color:var(--text-muted); background:rgba(255,255,255,.06); }
         #downloadConfirmOk { color:#111; background:var(--accent); }
-        .results-header .refresh-btn { width:46px; height:46px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:transparent; border:1.5px solid rgba(255,255,255,0.35); color:var(--text-main); flex:0 0 auto; font-size:15px; }
+        .results-header .refresh-btn { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:transparent; border:1.5px solid rgba(255,255,255,0.35); color:var(--text-main); flex:0 0 auto; font-size:15px; }
         .results-header .refresh-btn:active { transform:scale(0.9); }
 
         /* ================= HOME: griglia "Playlist" (fissa, 3 colonne) + colonna "Canzoni" ================= */
@@ -2804,6 +2804,16 @@
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0, size, size);
                         const data = ctx.getImageData(0, 0, size, size).data;
+                        // Luminosita' della striscia alta della cover: decide icone nere/bianche
+                        // della barra di stato trasparente nella Now Playing.
+                        let topLum = 0, topCount = 0;
+                        for (let y = 0; y < 5; y++) for (let x = 0; x < size; x++) {
+                            const i = (y * size + x) * 4;
+                            topLum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                            topCount++;
+                        }
+                        window.__sbxTopLum = topCount ? topLum / topCount : 0;
+                        if (window.__sbxApplyBars) window.__sbxApplyBars();
                         const buckets = {};
                         for (let i = 0; i < data.length; i += 4) {
                             const a = data[i + 3];
@@ -4268,20 +4278,7 @@
                 let lightIcons = null;
                 const sheet = document.getElementById('nowPlayingSheet');
                 if (sheet && sheet.classList.contains('expanded')) {
-                    lightIcons = false;
-                    try {
-                        const img = document.getElementById('immersiveBgImg');
-                        if (img && img.complete && img.naturalWidth) {
-                            const c = document.createElement('canvas'); c.width = 24; c.height = 4;
-                            const ctx = c.getContext('2d');
-                            ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight * 0.12, 0, 0, 24, 4);
-                            const d = ctx.getImageData(0, 0, 24, 4).data;
-                            let lum = 0;
-                            for (let i = 0; i < d.length; i += 4) lum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-                            lum /= (d.length / 4);
-                            lightIcons = lum > 150;
-                        }
-                    } catch (e) {}
+                    lightIcons = (window.__sbxTopLum || 0) > 140;
                 }
                 if (hex) Promise.resolve(np.setBarColors({ color: hex, lightIcons })).catch(() => {});
             }
@@ -8360,7 +8357,7 @@
                 : null;
             col.innerHTML = items.map((it, i) => `
                 <div class="home-track-row${currentPlayingId && it.id === currentPlayingId ? ' playing' : ''}" data-index="${i}">
-                    <div class="rounded-full overflow-hidden shrink-0 relative track-thumb-wrap" style="width:44px;height:44px;">
+                    <div class="rounded-full overflow-hidden shrink-0 relative track-thumb-wrap" style="width:48px;height:48px;">
                         <div style="width:100%;height:100%;background-size:cover;background-position:center;background-color:var(--bg-input);${it.thumbnail ? `background-image:url('${it.thumbnail.replace(/'/g, "\\'")}')` : ''}"></div>
                     </div>
                     <div class="home-track-meta">
@@ -10154,14 +10151,14 @@
             const cover = artist.picture_xl || artist.picture_big || artist.picture_medium || null;
 
             const card = document.createElement('div');
-            card.className = 'track-row track-row-artist track-row-enter flex items-center gap-3.5 py-2.5 cursor-pointer transition-colors';
+            card.className = 'track-row track-row-artist track-row-enter flex items-center gap-3 py-2 cursor-pointer transition-colors';
             card.innerHTML = `
                 <div class="rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-neutral-800" style="width:64px;height:64px;">
                     ${cover ? `<img src="${cover}" class="w-full h-full object-cover" alt="">` : '<i class="fa-solid fa-user text-neutral-500"></i>'}
                 </div>
                 <div class="flex-1 overflow-hidden">
-                    <p class="text-sm font-bold truncate text-white">${escapeHtml(cleanName)}</p>
-                    <p class="text-xs truncate mt-1 custom-text-muted font-medium">Artista</p>
+                    <p class="text-[15px] font-bold truncate text-white">${escapeHtml(cleanName)}</p>
+                    <p class="text-[12.5px] truncate mt-0.5 custom-text-muted font-medium">Artista</p>
                 </div>
             `;
             card.addEventListener('click', () => {
@@ -11109,6 +11106,38 @@
             const known = appState.tracks.filter(t => t.durationSec > 0).length;
             el.textContent = n ? (n + ' tracks' + (known >= Math.max(1, n - 1) && total ? ' \u2022 ' + Math.round(total / 60) + ' min' : '')) : '';
         }
+        let durationsFilling = false;
+        async function fillMissingDurations() {
+            if (durationsFilling) return;
+            const missing = appState.tracks.map((t, i) => ({ t, i })).filter(x => !x.t.durationSec);
+            if (!missing.length) return;
+            durationsFilling = true;
+            let idx = 0;
+            async function worker() {
+                while (idx < missing.length) {
+                    const { t, i } = missing[idx++];
+                    try {
+                        const q = encodeURIComponent((t.title + ' ' + (t.channel || '')).trim());
+                        const r = await fetch('https://itunes.apple.com/search?term=' + q + '&media=music&entity=song&limit=1');
+                        const j = await r.json();
+                        const ms = j && j.results && j.results[0] && j.results[0].trackTimeMillis;
+                        if (ms) {
+                            t.durationSec = Math.round(ms / 1000);
+                            const row = document.getElementById('track-row-' + i);
+                            if (row && !row.querySelector('.track-duration')) {
+                                const sp = document.createElement('span');
+                                sp.className = 'track-duration';
+                                sp.textContent = fmtDur(t.durationSec);
+                                row.appendChild(sp);
+                            }
+                            updateResultsMeta();
+                        }
+                    } catch (e) {}
+                }
+            }
+            await Promise.all([worker(), worker(), worker(), worker()]);
+            durationsFilling = false;
+        }
         function renderTracklist(fromIndex = 0) {
             const trackListDiv = document.getElementById('trackList');
             const resultsStatusText = document.getElementById('resultsStatusText');
@@ -11140,6 +11169,7 @@
 
             if (resultsStatusText) resultsStatusText.classList.add('hidden');
             updateResultsMeta();
+            fillMissingDurations();
 
             // Brani "new" della playlist aperta (solo per le playlist, non per ricerche o album)
             const newMap = (typeof currentLoadedKey !== 'undefined' && currentLoadedKey && currentLoadedKey.startsWith('playlist:'))
@@ -11154,19 +11184,19 @@
                 const thumbSeenClass = window.__sbxThumbSeen.has(thumbSrc) ? ' loaded' : '';
                 const trackRow = document.createElement('div');
                 trackRow.id = `track-row-${index}`;
-                trackRow.className = `track-row track-row-enter flex items-center gap-3.5 py-2.5 cursor-pointer transition-colors${isPlaying ? ' playing' : ''}`;
+                trackRow.className = `track-row track-row-enter flex items-center gap-3 py-2 cursor-pointer transition-colors${isPlaying ? ' playing' : ''}`;
                 // Scaglionato dall'alto verso il basso: ogni riga appare poco dopo la precedente,
                 // così il caricamento (immagini, dati) resta mascherato dall'animazione stessa.
                 trackRow.style.animationDelay = `${Math.min(index - fromIndex, 20) * 45}ms`;
 
                 trackRow.innerHTML = `
-                    <div class="rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-neutral-800 relative track-thumb-wrap" style="width:44px;height:44px;">
+                    <div class="rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-neutral-800 relative track-thumb-wrap" style="width:48px;height:48px;">
                         <img id="track-img-${index}" src="${thumbSrc}" class="w-full h-full object-cover track-thumb-img${thumbSeenClass}" alt="" referrerpolicy="no-referrer" data-id="${track.id || ''}" onerror="sbxThumbFallback(this)" onload="sbxThumbLoaded(this)">
                         ${!track.id ? '<i class="fa-brands fa-spotify absolute bottom-0.5 right-0.5 text-[10px] text-[var(--accent)] drop-shadow"></i>' : ''}
                     </div>
                     <div class="flex-1 overflow-hidden">
-                        <p class="text-sm font-bold truncate ${isPlaying ? 'custom-text-accent font-black' : 'text-white'}">${escapeHtml(track.title)}</p>
-                        <p class="text-xs truncate mt-1 custom-text-muted font-medium">${isNewTrack ? newBadgeHtml(newKey) : ''}${escapeHtml(track.channel)}</p>
+                        <p class="text-[15px] font-bold truncate ${isPlaying ? 'custom-text-accent font-black' : 'text-white'}">${escapeHtml(track.title)}</p>
+                        <p class="text-[12.5px] truncate mt-0.5 custom-text-muted font-medium">${isNewTrack ? newBadgeHtml(newKey) : ''}${escapeHtml(track.channel)}</p>
                     </div>
                     ${track.durationSec ? `<span class="track-duration">${fmtDur(track.durationSec)}</span>` : ''}
                 `;
