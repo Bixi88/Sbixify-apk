@@ -1051,8 +1051,6 @@
         .download-confirm-actions button { border-radius:999px; padding:10px 18px; font-size:13px; font-weight:800; }
         #downloadConfirmCancel { color:var(--text-muted); background:rgba(255,255,255,.06); }
         #downloadConfirmOk { color:#111; background:var(--accent); }
-        #downloadProgress { position:fixed; left:50%; bottom:calc(118px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); z-index:210; display:none; max-width:calc(100vw - 32px); padding:10px 16px; border-radius:999px; background:rgba(20,20,22,.94); color:#fff; font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-shadow:0 12px 32px rgba(0,0,0,.45); }
-        #downloadProgress.active { display:block; }
         .results-header .refresh-btn { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); flex:0 0 auto; font-size:13px; opacity:.85; }
         .results-header .refresh-btn:active { transform:scale(0.9); }
 
@@ -2515,7 +2513,6 @@
             </div>
         </div>
     </div>
-    <div id="downloadProgress"></div>
 
     <!-- Modal Impostazioni -->
     <div id="updatePopup" role="dialog" aria-modal="true">
@@ -8797,7 +8794,9 @@ MP3 con titolo, artista e copertina, in Download/Sbixify.`,
             const modal = document.getElementById('downloadConfirmModal');
             document.getElementById('downloadConfirmTitle').textContent =
                 kind === 'playlist' ? 'Scarica playlist?' : 'Scarica canzone?';
-            document.getElementById('downloadConfirmText').textContent = detail;
+            const confirmText = document.getElementById('downloadConfirmText');
+            confirmText.textContent = detail;
+            confirmText.style.display = detail ? '' : 'none';
             pendingDownloadAction = action;
             modal.classList.add('active');
         }
@@ -8807,19 +8806,7 @@ MP3 con titolo, artista e copertina, in Download/Sbixify.`,
             pendingDownloadAction = null;
         }
 
-        function setDownloadProgress(text) {
-            const el = document.getElementById('downloadProgress');
-            if (!el) return;
-            if (text) {
-                el.textContent = text;
-                el.classList.add('active');
-            } else {
-                el.classList.remove('active');
-                el.textContent = '';
-            }
-        }
-
-        async function downloadTrackMp3(track, index, folder, album, trackNumber) {
+        async function downloadTrackMp3(track, index, folder, album, trackNumber, progress) {
             const np = nativeHttp();
             if (!np || !np.downloadMp3) throw new Error('download MP3 disponibile solo nell’app Android aggiornata');
             if (!track.id) {
@@ -8838,7 +8825,11 @@ MP3 con titolo, artista e copertina, in Download/Sbixify.`,
                     album: album || '',
                     artwork: artwork,
                     folder: folder || '',
-                    trackNumber: trackNumber || 0
+                    trackNumber: trackNumber || 0,
+                    notificationTitle: (progress && progress.title) || 'Scarico canzone',
+                    notificationText: (progress && progress.text) || track.title || '',
+                    progressBase: (progress && progress.base) || 0,
+                    progressSpan: (progress && progress.span) || 100
                 });
             };
             try {
@@ -8853,15 +8844,17 @@ MP3 con titolo, artista e copertina, in Download/Sbixify.`,
         async function runSingleMp3Download(track) {
             if (mp3DownloadBusy) { showToast('Download già in corso'); return; }
             mp3DownloadBusy = true;
-            setDownloadProgress(`Scarico MP3: ${track.title}`);
+            nativeHttp()?.setDownloadNotification?.({ title: 'Scarico canzone', text: track.title, percent: 0, ongoing: true });
             try {
-                const res = await downloadTrackMp3(track, nowPlayingIndex, '', nowPlayingListTitle || currentLoadedTitle || '', 0);
+                const res = await downloadTrackMp3(track, nowPlayingIndex, '', nowPlayingListTitle || currentLoadedTitle || '', 0,
+                    { title: 'Scarico canzone', text: track.title, base: 0, span: 100 });
+                nativeHttp()?.setDownloadNotification?.({ title: 'Download completato', text: track.title, percent: 100, ongoing: false });
                 showToast(`MP3 salvato in ${res.folder || 'Download/Sbixify'}`);
             } catch (err) {
+                nativeHttp()?.setDownloadNotification?.({ title: 'Download non riuscito', text: track.title, percent: -1, ongoing: false });
                 showToast('Download MP3 fallito: ' + String((err && err.message) || err).slice(0, 90));
             } finally {
                 mp3DownloadBusy = false;
-                setDownloadProgress('');
             }
         }
 
@@ -8871,25 +8864,27 @@ MP3 con titolo, artista e copertina, in Download/Sbixify.`,
             if (!tracks.length) { showToast('Nessuna canzone da scaricare'); return; }
             const playlistTitle = currentLoadedTitle || 'Playlist';
             mp3DownloadBusy = true;
+            nativeHttp()?.setDownloadNotification?.({ title: 'Scarico playlist', text: playlistTitle, percent: 0, ongoing: true });
             let done = 0;
             let failed = 0;
             try {
                 for (let i = 0; i < tracks.length; i++) {
-                    setDownloadProgress(`Playlist MP3 ${i + 1}/${tracks.length}: ${tracks[i].title}`);
                     try {
-                        await downloadTrackMp3(tracks[i], i, playlistTitle, playlistTitle, i + 1);
+                        await downloadTrackMp3(tracks[i], i, playlistTitle, playlistTitle, i + 1,
+                            { title: 'Scarico playlist', text: `${i + 1}/${tracks.length} · ${tracks[i].title}`,
+                              base: Math.round(i * 100 / tracks.length), span: Math.max(1, Math.round(100 / tracks.length)) });
                         done++;
                     } catch (err) {
                         failed++;
                         console.warn('Download MP3 fallito', tracks[i].title, err);
                     }
                 }
+                nativeHttp()?.setDownloadNotification?.({ title: 'Playlist scaricata', text: `${done}/${tracks.length} canzoni`, percent: 100, ongoing: false });
                 showToast(failed
                     ? `Playlist scaricata: ${done} MP3, ${failed} falliti`
                     : `Playlist scaricata: ${done} MP3 in Download/Sbixify`);
             } finally {
                 mp3DownloadBusy = false;
-                setDownloadProgress('');
             }
         }
 
@@ -8897,9 +8892,7 @@ MP3 con titolo, artista e copertina, in Download/Sbixify.`,
             if (nowPlayingIndex === -1) return;
             const currentTrack = nowPlayingTracks[nowPlayingIndex];
             if (!currentTrack) return;
-            openDownloadConfirm('song',
-                `${currentTrack.title}${currentTrack.channel ? ' — ' + currentTrack.channel : ''}\nMP3 con titolo, artista e copertina, in Download/Sbixify.`,
-                () => runSingleMp3Download(currentTrack));
+            openDownloadConfirm('song', '', () => runSingleMp3Download(currentTrack));
         }
 
         function decodeHtmlEntities(text) {

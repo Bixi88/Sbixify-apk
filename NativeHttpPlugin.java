@@ -71,6 +71,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -2099,6 +2100,55 @@ public class NativeHttpPlugin extends Plugin {
     private native byte[] lameFlush(long handle);
     private native void lameClose(long handle);
 
+    private static final int DOWNLOAD_NOTIFICATION_ID = 90210;
+    private int lastDownloadNotificationPercent = -2;
+    private long lastDownloadNotificationAt = 0;
+
+    /** Notifica di sistema con barra di avanzamento, come i download di Chrome. */
+    @PluginMethod
+    public void setDownloadNotification(PluginCall call) {
+        showDownloadNotification(call.getString("title", "Download"),
+                call.getString("text", ""),
+                call.getInt("percent", -1),
+                Boolean.TRUE.equals(call.getBoolean("ongoing", false)));
+        call.resolve();
+    }
+
+    private void showDownloadNotification(String title, String text, int percent, boolean ongoing) {
+        try {
+            long now = System.currentTimeMillis();
+            if (ongoing && percent == lastDownloadNotificationPercent && now - lastDownloadNotificationAt < 500) return;
+            lastDownloadNotificationPercent = percent;
+            lastDownloadNotificationAt = now;
+            Context ctx = getContext();
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel(
+                        "sbixify_download", "Download MP3", NotificationManager.IMPORTANCE_LOW));
+                b = new Notification.Builder(ctx, "sbixify_download");
+            } else {
+                b = new Notification.Builder(ctx);
+            }
+            Intent open = new Intent(ctx, MainActivity.class);
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            b.setSmallIcon(ongoing ? android.R.drawable.stat_sys_download
+                            : android.R.drawable.stat_sys_download_done)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setContentIntent(PendingIntent.getActivity(ctx, 90210, open, flags))
+                    .setOnlyAlertOnce(true)
+                    .setOngoing(ongoing)
+                    .setAutoCancel(!ongoing);
+            if (percent >= 0) b.setProgress(100, Math.min(100, percent), false);
+            nm.notify(DOWNLOAD_NOTIFICATION_ID, b.build());
+        } catch (Exception ignored) {
+        }
+    }
+
     /**
      * Scarica la traccia audio gia' risolta dalla pagina, la decodifica sul telefono
      * (MediaCodec: AAC/Opus -> PCM) e la codifica in MP3 VBR qualita' massima con LAME,
@@ -2116,13 +2166,21 @@ public class NativeHttpPlugin extends Plugin {
         final String artwork = call.getString("artwork", "");
         final String folder = call.getString("folder", "");
         final int trackNumber = call.getInt("trackNumber", 0);
+        final String notificationTitle = call.getString("notificationTitle", "Scarico canzone");
+        final String notificationText = call.getString("notificationText", title);
+        final int progressBase = Math.max(0, Math.min(100, call.getInt("progressBase", 0)));
+        final int progressSpan = Math.max(1, Math.min(100, call.getInt("progressSpan", 100)));
         new Thread(() -> {
             File source = null;
             try {
                 source = File.createTempFile("sbixify-audio-", ".tmp", getContext().getCacheDir());
-                downloadAudioSource(url, userAgent, source);
+                downloadAudioSource(url, userAgent, source, pct ->
+                        showDownloadNotification(notificationTitle, notificationText,
+                                progressBase + (int) Math.round(progressSpan * pct * 0.6 / 100.0), true));
                 String filename = mp3Filename(artist, title);
-                saveMp3ToDownloads(source, filename, folder, title, artist, album, artwork, trackNumber);
+                saveMp3ToDownloads(source, filename, folder, title, artist, album, artwork, trackNumber, pct ->
+                        showDownloadNotification(notificationTitle, notificationText,
+                                progressBase + (int) Math.round(progressSpan * (60 + pct * 0.39) / 100.0), true));
                 JSObject res = new JSObject();
                 res.put("filename", filename);
                 res.put("folder", folder == null || folder.isEmpty() ? "Download/Sbixify" : "Download/Sbixify/" + safePathPart(folder));
@@ -2135,7 +2193,7 @@ public class NativeHttpPlugin extends Plugin {
         }, "sbixify-mp3-download").start();
     }
 
-    private void downloadAudioSource(String url, String userAgent, File out) throws IOException {
+    private void downloadAudioSource(String url, String userAgent, File out, Consumer<Integer> progress) throws IOException {
         long total = -1;
         long offset = 0;
         try (FileOutputStream fos = new FileOutputStream(out)) {
@@ -2162,6 +2220,7 @@ public class NativeHttpPlugin extends Plugin {
                 c.disconnect();
                 if (written <= 0) break;
                 offset += written;
+                if (progress != null && total > 0) progress.accept((int) Math.min(100, offset * 100 / total));
                 if (total < 0 && written < CHUNK) break;
             }
         }
@@ -2191,7 +2250,8 @@ public class NativeHttpPlugin extends Plugin {
     }
 
     private void saveMp3ToDownloads(File source, String filename, String folder, String title,
-                                    String artist, String album, String artwork, int trackNumber) throws IOException {
+                                    String artist, String album, String artwork, int trackNumber,
+                                    Consumer<Integer> progress) throws IOException {
         String relative = Environment.DIRECTORY_DOWNLOADS + "/Sbixify" +
                 (folder == null || folder.trim().isEmpty() ? "" : "/" + safePathPart(folder));
         Uri itemUri = null;
@@ -2218,7 +2278,7 @@ public class NativeHttpPlugin extends Plugin {
             if (out == null) throw new IOException("impossibile scrivere il file MP3");
             try (BufferedOutputStream bos = new BufferedOutputStream(out)) {
                 writeId3(bos, title, artist, album, artwork, trackNumber);
-                transcodeToMp3(source, bos);
+                transcodeToMp3(source, bos, progress);
             }
             out = null;
             if (itemUri != null && Build.VERSION.SDK_INT >= 29) {
@@ -2235,7 +2295,7 @@ public class NativeHttpPlugin extends Plugin {
         }
     }
 
-    private void transcodeToMp3(File source, OutputStream out) throws IOException {
+    private void transcodeToMp3(File source, OutputStream out, Consumer<Integer> progress) throws IOException {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec codec = null;
         long lame = 0;
@@ -2261,6 +2321,8 @@ public class NativeHttpPlugin extends Plugin {
             int channels = format.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2;
             int pcmEncoding = 2; // PCM 16 bit
             long framesWritten = 0;
+            long durationUs = format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) : 0;
+            int lastProgress = -1;
             while (!outputDone) {
                 if (!inputDone) {
                     int inIndex = codec.dequeueInputBuffer(10000);
@@ -2309,6 +2371,10 @@ public class NativeHttpPlugin extends Plugin {
                             if (mp3 == null) throw new IOException("codifica MP3 fallita");
                             if (mp3.length > 0) out.write(mp3);
                             framesWritten += frames;
+                            if (progress != null && durationUs > 0 && sampleRate > 0) {
+                                int pct = (int) Math.min(100, framesWritten * 1000000L * 100 / (durationUs * sampleRate));
+                                if (pct != lastProgress) { lastProgress = pct; progress.accept(pct); }
+                            }
                         }
                     }
                     codec.releaseOutputBuffer(outIndex, false);
