@@ -1015,7 +1015,7 @@
         .results-header {
             position: sticky; top: 0; z-index: 25;
             display:flex; flex-direction:column; align-items:stretch; gap:2px;
-            padding:calc(env(safe-area-inset-top, 0px) + 2px) 18px 6px;
+            padding:max(2px, calc(env(safe-area-inset-top, 0px) - 14px)) 18px 6px;
             transform: translateZ(0);
         }
         .results-actions { display:flex; align-items:center; gap:10px; margin-top:6px; }
@@ -1046,7 +1046,7 @@
            .home-header/.results-header qui sopra, per evitare i problemi di clipping/
            stacking tra contenitori con overflow diversi. I due elementi vuoti che
            c'erano prima nell'HTML sono stati rimossi, non servono più. */
-        .results-header .back-btn { width:32px; height:32px; margin-left:-6px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); flex:0 0 auto; }
+        .results-header .back-btn { width:36px; height:28px; margin-left:-8px; display:flex; align-items:center; justify-content:center; background:transparent; flex:0 0 auto; }
         .results-header .rt { font-size:25px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:5px; color: var(--text-main); }
         .results-header { gap:4px; }
         #downloadConfirmModal { position:fixed; inset:0; z-index:220; display:none; align-items:center; justify-content:center; padding:24px; background:rgba(0,0,0,.55); }
