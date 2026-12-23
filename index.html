@@ -1015,15 +1015,15 @@
         .results-header {
             position: sticky; top: 0; z-index: 25;
             display:flex; flex-direction:column; align-items:stretch; gap:2px;
-            padding:calc(env(safe-area-inset-top, 0px) + 8px) 20px 10px;
+            padding:calc(env(safe-area-inset-top, 0px) + 4px) 18px 6px;
             transform: translateZ(0);
         }
-        .results-actions { display:flex; align-items:center; gap:12px; margin-top:18px; }
-        .results-play-btn { display:flex; align-items:center; gap:9px; padding:10px 22px; border-radius:999px;
+        .results-actions { display:flex; align-items:center; gap:10px; margin-top:12px; }
+        .results-play-btn { display:flex; align-items:center; gap:9px; padding:8px 20px; border-radius:999px;
             background:var(--immersive-accent, #fff); color:var(--immersive-accent-text, #111);
             font-size:14px; font-weight:800; border:none; cursor:pointer; }
         .results-play-btn:active { transform:scale(.96); }
-        #resultsMeta { font-size:12.5px; color:var(--text-muted); font-weight:600; margin-top:5px; }
+        #resultsMeta { font-size:12px; color:var(--text-muted); font-weight:600; margin-top:3px; }
         .track-duration { font-size:12.5px; color:var(--text-muted); font-weight:600; flex:0 0 auto; }
         /* Stesso schema del .home-header qui sopra: sfondo pieno + dissolvenza tramite
            pseudo-elementi figli, sempre disegnati nell'ordine giusto rispetto alla
@@ -1047,7 +1047,7 @@
            stacking tra contenitori con overflow diversi. I due elementi vuoti che
            c'erano prima nell'HTML sono stati rimossi, non servono più. */
         .results-header .back-btn { width:32px; height:32px; margin-left:-6px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); flex:0 0 auto; }
-        .results-header .rt { font-size:27px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:16px; color: var(--text-main); }
+        .results-header .rt { font-size:25px; font-weight:800; letter-spacing:.01em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:10px; color: var(--text-main); }
         .results-header { gap:8px; }
         #downloadConfirmModal { position:fixed; inset:0; z-index:220; display:none; align-items:center; justify-content:center; padding:24px; background:rgba(0,0,0,.55); }
         #downloadConfirmModal.active { display:flex; }
@@ -1058,7 +1058,7 @@
         .download-confirm-actions button { border-radius:999px; padding:10px 18px; font-size:13px; font-weight:800; }
         #downloadConfirmCancel { color:var(--text-muted); background:rgba(255,255,255,.06); }
         #downloadConfirmOk { color:#111; background:var(--accent); }
-        .results-header .refresh-btn { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:transparent; border:1.5px solid rgba(255,255,255,0.35); color:var(--text-main); flex:0 0 auto; font-size:15px; }
+        .results-header .refresh-btn { width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:transparent; border:1.5px solid rgba(255,255,255,0.35); color:var(--text-main); flex:0 0 auto; font-size:15px; }
         .results-header .refresh-btn:active { transform:scale(0.9); }
 
         /* ================= HOME: griglia "Playlist" (fissa, 3 colonne) + colonna "Canzoni" ================= */
@@ -2111,14 +2111,6 @@
 
                     <div class="quick-eyebrow">Playlist</div>
                     <div id="recentGrid" class="quick-grid hidden"></div>
-                    <!-- Le tue playlist (create nell'app + quelle del tuo account Spotify, dopo il login) -->
-                    <div id="myPlaylistsSection">
-                        <div class="sbx-pl-head">
-                            <div class="quick-eyebrow">Le tue playlist</div>
-                        </div>
-                        <div id="myPlaylistsRow" class="charts-row"></div>
-                    </div>
-
                     <div id="recentTracksSection" class="hidden">
                         <div class="quick-eyebrow">Canzoni recenti</div>
                         <div id="recentTracksCol" class="tracks-col"></div>
@@ -2171,7 +2163,7 @@
                         </div>
                     </div>
                     <p id="resultsStatusText" class="hidden text-xs p-8 italic text-center mt-12 custom-text-muted"></p>
-                    <div id="trackList" class="pb-28 px-6 pt-4"></div>
+                    <div id="trackList" class="pb-28 px-5 pt-2"></div>
                 </div>
             </div>
         </section>
@@ -7880,7 +7872,7 @@
                 let items = Array.isArray(raw) ? raw : [];
                 // Migrazione: scarta eventuali vecchie voci "canzone" salvate prima che i
                 // Recenti diventassero un elenco di sole playlist.
-                const cleaned = items.filter(it => it.type === 'playlist' && !String(it.url || '').startsWith('my:playlist:'));
+                const cleaned = items.filter(it => it.type === 'playlist');
                 if (cleaned.length !== items.length) saveRecentItems(cleaned);
                 return cleaned;
             } catch (err) {
@@ -7905,7 +7897,6 @@
         // davanti nell'array, "ferme", mentre le altre continuano a scorrere sotto.
         function addRecentItem({ name, type, query = null, url = null, artwork = null, track = null }) {
             if (!name) return;
-            if (String(url || '').startsWith('my:playlist:')) return; // le playlist create stanno solo in "Le tue playlist"
             let items = loadRecentItems();
             const existingIdx = items.findIndex(it => {
                 if (it.type !== type) return false;
@@ -7966,7 +7957,7 @@
                 <div class="flex items-center space-x-3">
                     <div style="width:36px;height:36px;border-radius:50%;flex:none;background-size:cover;background-position:center;background-color:var(--bg-input);${it.artwork ? `background-image:url('${escapeHtml(it.artwork.replace(/'/g, "%27"))}')` : ''}"></div>
                     <span class="text-xs font-semibold text-[var(--text-main)] truncate" style="flex:1;min-width:0;">${escapeHtml(it.name)}</span>
-                    <button type="button" data-act="pin" aria-pressed="${!!it.pinned}" class="font-bold text-xs px-3 py-2 rounded-xl active:scale-95 transition-all ${it.pinned ? 'custom-bg-accent' : 'border border-white/10 custom-text-muted'}" style="flex:none;${it.pinned ? 'color:#1a1305;' : ''}"><i class="fa-solid fa-thumbtack mr-1.5"></i>Fissa</button>
+                    <button type="button" data-act="pin" aria-pressed="${!!it.pinned}" aria-label="Fissa" class="font-bold text-xs px-3 py-2 rounded-xl active:scale-95 transition-all ${it.pinned ? 'custom-bg-accent' : 'border border-white/10 custom-text-muted'}" style="flex:none;${it.pinned ? 'color:#1a1305;' : ''}"><i class="fa-solid fa-thumbtack"></i></button>
                     <button type="button" data-act="del" aria-label="Cancella" class="text-xs rounded-xl active:scale-95 transition-all border border-white/10 custom-text-muted" style="flex:none;width:34px;height:34px;"><i class="fa-solid fa-xmark"></i></button>
                 </div>`).join('');
             box.querySelectorAll('button').forEach((btn, n) => {
@@ -7975,6 +7966,9 @@
                     e.stopPropagation();
                     hapticFeedback();
                     if (btn.dataset.act === 'pin') { togglePinByUrl(item.url); return; }
+                    if (String(item.url || '').startsWith('my:playlist:') && window.sbxDeleteMyPlaylist) {
+                        window.sbxDeleteMyPlaylist(item.url.slice('my:playlist:'.length));
+                    }
                     const idx = loadRecentItems().findIndex(it => it.url === item.url);
                     if (idx >= 0) removeRecentItemFromHome(idx, item);
                 });
@@ -8276,6 +8270,10 @@
                 hapticFeedback();
                 searchInput.value = artistName;
                 performSearch(false);
+                return;
+            }
+            if (item.type === 'playlist' && item.url && item.url.startsWith('my:playlist:')) {
+                if (window.sbxOpenMyPlaylist) window.sbxOpenMyPlaylist(item.url.slice('my:playlist:'.length));
                 return;
             }
             if (item.type === 'playlist' && item.url) {
@@ -10151,7 +10149,7 @@
             const cover = artist.picture_xl || artist.picture_big || artist.picture_medium || null;
 
             const card = document.createElement('div');
-            card.className = 'track-row track-row-artist track-row-enter flex items-center gap-3 py-2 cursor-pointer transition-colors';
+            card.className = 'track-row track-row-artist track-row-enter flex items-center gap-3 py-1.5 cursor-pointer transition-colors';
             card.innerHTML = `
                 <div class="rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-neutral-800" style="width:64px;height:64px;">
                     ${cover ? `<img src="${cover}" class="w-full h-full object-cover" alt="">` : '<i class="fa-solid fa-user text-neutral-500"></i>'}
@@ -11184,7 +11182,7 @@
                 const thumbSeenClass = window.__sbxThumbSeen.has(thumbSrc) ? ' loaded' : '';
                 const trackRow = document.createElement('div');
                 trackRow.id = `track-row-${index}`;
-                trackRow.className = `track-row track-row-enter flex items-center gap-3 py-2 cursor-pointer transition-colors${isPlaying ? ' playing' : ''}`;
+                trackRow.className = `track-row track-row-enter flex items-center gap-3 py-1.5 cursor-pointer transition-colors${isPlaying ? ' playing' : ''}`;
                 // Scaglionato dall'alto verso il basso: ogni riga appare poco dopo la precedente,
                 // così il caricamento (immagini, dati) resta mascherato dall'animazione stessa.
                 trackRow.style.animationDelay = `${Math.min(index - fromIndex, 20) * 45}ms`;
@@ -11331,36 +11329,16 @@
         function scrollActiveTrackRowIntoView(row) {
             const container = document.getElementById('resultsView');
             if (!container || !row) return;
-
+            const header = document.getElementById('resultsHeader');
+            const headerH = header ? header.getBoundingClientRect().height : 0;
             const containerRect = container.getBoundingClientRect();
             const rowRect = row.getBoundingClientRect();
-
-            // Il mini player è "fixed" e galleggia sopra il fondo della lista: la porzione
-            // di lista sotto di lui è tecnicamente nel DOM ma visivamente coperta. La
-            // trattiamo come non-visibile ai fini di questo controllo.
-            const miniPlayerEl = document.getElementById('miniPlayer');
-            const coveredBottom = (miniPlayerEl && miniPlayerEl.classList.contains('visible') && !window.matchMedia('(orientation: landscape)').matches)
-                ? miniPlayerEl.getBoundingClientRect().height + 24
-                : 0;
-
-            const visibleTop = containerRect.top;
-            const visibleBottom = containerRect.bottom - coveredBottom;
-
-            const isHiddenAbove = rowRect.top < visibleTop;
-            const isHiddenBelow = rowRect.bottom > visibleBottom;
-            if (!isHiddenAbove && !isHiddenBelow) return; // già ben visibile, non tocchiamo nulla
-
-            // Altezza di "un giro" di riga (riga + spaziatura verso la precedente), per
-            // sapere quanto spazio lasciare sopra per far diventare questa la seconda
-            // riga dall'alto. Se è la prima riga della lista, niente sorella sopra: si
-            // scrolla semplicemente in cima.
-            const prevRow = row.previousElementSibling;
-            const rowStep = prevRow ? (rowRect.top - prevRow.getBoundingClientRect().top) : rowRect.height;
-
             const rowTopInScroll = rowRect.top - containerRect.top + container.scrollTop;
-            const targetScrollTop = Math.max(0, rowTopInScroll - rowStep);
-
-            container.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
+            // Prima riga sotto l'header, ma qualche pixel piu' in basso e mai identico:
+            // spostamento volutamente non preciso, piu' umano.
+            const slack = 8 + Math.random() * 14;
+            const target = Math.max(0, rowTopInScroll - headerH - slack);
+            container.scrollTo({ top: target, behavior: 'smooth' });
         }
 
         async function loadTrack(index, sourceTracks = appState.tracks) {
@@ -12265,29 +12243,41 @@
                 '<div class="chart-card-label">' + esc(c.name) + '</div></div>';
         }
         function renderMyPlaylists() {
-            var row = $('myPlaylistsRow'); if (!row) return;
-            var o = load();
-            var cards = o.lists.filter(function (l) { return l.id === 'liked' ? l.tracks.length > 0 : true; }).map(function (l) {
-                return { kind: 'my', id: l.id, name: l.name, thumb: listArtwork(l), liked: l.id === 'liked' };
-            });
-            $('myPlaylistsSection').classList.toggle('hidden', cards.length === 0);
-            row.innerHTML = cards.map(cardHtml).join('');
-            row.querySelectorAll('.chart-card').forEach(function (el) {
-                var c = cards[parseInt(el.dataset.i, 10)];
-                var timer = null, fired = false;
-                el.addEventListener('click', function () {
-                    if (fired) { fired = false; return; }
-                    if (typeof hapticFeedback === 'function') hapticFeedback();
-                    window.sbxOpenMyPlaylist(c.id);
+            // Le playlist personali vivono nella stessa griglia "Playlist" delle altre,
+            // con le stesse regole (pin, cancellazione dal menu, riordino).
+            try {
+                var o = load();
+                var mine = o.lists.filter(function (l) { return l.id === 'liked' ? l.tracks.length > 0 : true; });
+                var items = loadRecentItems();
+                var changed = false;
+                // rimuovi voci personali non piu' esistenti
+                var before = items.length;
+                items = items.filter(function (it) {
+                    if (!String(it.url || '').startsWith(MY_PREFIX)) return true;
+                    return mine.some(function (l) { return MY_PREFIX + l.id === it.url; });
                 });
-                if (c.kind === 'my' && c.id !== 'liked') {
-                    el.addEventListener('pointerdown', function () { fired = false; timer = setTimeout(function () { fired = true; if (typeof hapticFeedback === 'function') hapticFeedback(); window.sbxRenamePlaylist(c.id); }, 650); });
-                    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { el.addEventListener(ev, function () { if (timer) { clearTimeout(timer); timer = null; } }); });
-                    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-                }
-            });
+                if (items.length !== before) changed = true;
+                mine.forEach(function (l) {
+                    var url = MY_PREFIX + l.id;
+                    var idx = items.findIndex(function (it) { return it.url === url; });
+                    var art = listArtwork(l);
+                    if (idx === -1) {
+                        items.push({ name: l.name, type: 'playlist', query: null, url: url, artwork: art, track: null, ts: Date.now(), pinned: false });
+                        changed = true;
+                    } else if (items[idx].name !== l.name || items[idx].artwork !== art) {
+                        items[idx] = Object.assign({}, items[idx], { name: l.name, artwork: art });
+                        changed = true;
+                    }
+                });
+                if (changed) saveRecentItems(items);
+            } catch (e) {}
+            if (typeof renderRecentHome === 'function') renderRecentHome();
             if (typeof updateEmptyHomeState === 'function') updateEmptyHomeState();
         }
+        window.sbxDeleteMyPlaylist = function (id) {
+            var o = load(); o.lists = o.lists.filter(function (x) { return x.id !== id; }); save(o);
+            if (window.sbxRefreshAddButtons) window.sbxRefreshAddButtons();
+        };
         window.sbxRenderMyPlaylists = renderMyPlaylists;
         window.sbxListMyPlaylists = function () {
             return load().lists.filter(function (l) { return l.id !== 'liked' || l.tracks.length > 0; }).map(function (l) { return { id: l.id, name: l.name }; });
