@@ -8886,7 +8886,7 @@
                     try {
                         await downloadTrackMp3(tracks[i], i, playlistTitle, playlistTitle, i + 1,
                             { title: 'Download in corso', text: `${playlistTitle} · ${i + 1}/${tracks.length} · ${tracks[i].title}`,
-                              base: 0, span: 100 });
+                              base: i * 100 / tracks.length, span: 100 / tracks.length });
                         done++;
                     } catch (err) {
                         if (String((err && err.message) || err).includes('annullato')) {

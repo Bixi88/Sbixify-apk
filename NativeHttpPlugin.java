@@ -1603,6 +1603,95 @@ public class NativeHttpPlugin extends Plugin {
      * Servizio in primo piano di tipo "mediaPlayback": tiene vivo il processo (e quindi l'audio del
      * WebView) a schermo spento e disegna la notifica multimediale con i controlli.
      */
+    /**
+     * Tiene il processo attivo mentre si scarica: senza un servizio in primo piano Android congela
+     * l'app in background (download fermo e tasto Annulla che non risponde).
+     */
+    public static class DownloadService extends Service {
+        static volatile boolean active = false;
+        private static volatile DownloadService instance;
+        private static volatile Notification current;
+        private PowerManager.WakeLock wakeLock;
+        private WifiManager.WifiLock wifiLock;
+
+        static synchronized void update(Context ctx, Notification n, boolean ongoing) {
+            current = n;
+            if (ongoing) {
+                if (active) return;
+                active = true;
+                try {
+                    Intent i = new Intent(ctx, DownloadService.class);
+                    if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
+                    else ctx.startService(i);
+                } catch (Exception e) {
+                    active = false; // riprova al prossimo aggiornamento
+                }
+            } else {
+                active = false;
+                // se il servizio non e' ancora partito, si chiude da solo in onStartCommand
+                if (instance != null) instance.finish();
+            }
+        }
+
+        private void finish() {
+            stopForeground(false); // la notifica finale resta visibile
+            stopSelf();
+        }
+
+        @Override
+        public void onCreate() {
+            super.onCreate();
+            instance = this;
+            try {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sbixify:download");
+                wakeLock.acquire(6L * 60L * 60L * 1000L);
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "sbixify:download");
+                wifiLock.acquire();
+            } catch (Exception ignored) {
+            }
+        }
+
+        @Override
+        public int onStartCommand(Intent intent, int flags, int startId) {
+            synchronized (DownloadService.class) {
+                if (current == null) { stopSelf(); return START_NOT_STICKY; }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    startForeground(DOWNLOAD_NOTIFICATION_ID, current, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+                } else {
+                    startForeground(DOWNLOAD_NOTIFICATION_ID, current);
+                }
+                if (!active) finish();
+            }
+            return START_NOT_STICKY;
+        }
+
+        @Override
+        public IBinder onBind(Intent intent) {
+            return null;
+        }
+
+        @Override
+        public void onTaskRemoved(Intent rootIntent) {
+            active = false;
+            stopForeground(true);
+            stopSelf();
+            super.onTaskRemoved(rootIntent);
+        }
+
+        @Override
+        public void onDestroy() {
+            instance = null;
+            try {
+                if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+                if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+            } catch (Exception ignored) {
+            }
+            super.onDestroy();
+        }
+    }
+
     public static class MediaService extends Service {
         static final String CHANNEL_ID = "sbixify_playback";
         static final int NOTIF_ID = 4711;
@@ -2155,6 +2244,8 @@ public class NativeHttpPlugin extends Plugin {
     /** Notifica di sistema con barra di avanzamento, come i download di Chrome. */
     @PluginMethod
     public void setDownloadNotification(PluginCall call) {
+        // "ongoing" arriva dalla pagina solo all'avvio di un nuovo download
+        if (Boolean.TRUE.equals(call.getBoolean("ongoing", false))) downloadCancelled = false;
         showDownloadNotification(call.getString("title", "Download"),
                 call.getString("text", ""),
                 call.getInt("percent", -1) < 0 ? -1 : call.getInt("percent", -1) * 10,
@@ -2162,12 +2253,20 @@ public class NativeHttpPlugin extends Plugin {
         call.resolve();
     }
 
-    private void showDownloadNotification(String title, String text, int percent, boolean ongoing) {
+    private synchronized void showDownloadNotification(String title, String text, int percent, boolean ongoing) {
         try {
             long now = System.currentTimeMillis();
-            if (ongoing && percent == lastDownloadNotificationPercent && now - lastDownloadNotificationAt < 500) return;
-            lastDownloadNotificationPercent = percent;
-            lastDownloadNotificationAt = now;
+            // Android scarta gli aggiornamenti troppo fitti (circa 5 al secondo): la barra si blocca.
+            long wait = 350 - (now - lastDownloadNotificationAt);
+            if (ongoing) {
+                if (wait > 0) return;
+                percent = Math.max(percent, lastDownloadNotificationPercent); // mai all'indietro
+                lastDownloadNotificationPercent = percent;
+            } else {
+                if (wait > 0) Thread.sleep(wait); // il messaggio finale non deve essere scartato
+                lastDownloadNotificationPercent = -2;
+            }
+            lastDownloadNotificationAt = System.currentTimeMillis();
             Context ctx = getContext();
             if (cancelDownloadReceiver == null) {
                 cancelDownloadReceiver = new BroadcastReceiver() {
@@ -2208,7 +2307,10 @@ public class NativeHttpPlugin extends Plugin {
                 b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Annulla",
                         PendingIntent.getBroadcast(ctx, 90211, cancel, flags)).build());
             }
-            nm.notify(DOWNLOAD_NOTIFICATION_ID, b.build());
+            if (ongoing && Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+            Notification n = b.build();
+            DownloadService.update(ctx, n, ongoing);
+            nm.notify(DOWNLOAD_NOTIFICATION_ID, n);
         } catch (Exception ignored) {
         }
     }
@@ -2234,7 +2336,8 @@ public class NativeHttpPlugin extends Plugin {
         final String notificationText = call.getString("notificationText", title);
         final double progressBase = Math.max(0, Math.min(100, call.getDouble("progressBase", 0.0)));
         final double progressSpan = Math.max(0.1, Math.min(100, call.getDouble("progressSpan", 100.0)));
-        downloadCancelled = false;
+        // Annulla premuto tra una canzone e l'altra: non ripartire
+        if (downloadCancelled) { call.reject("Download annullato"); return; }
         new Thread(() -> {
             File source = null;
             try {
@@ -2281,12 +2384,21 @@ public class NativeHttpPlugin extends Plugin {
                     try { total = Long.parseLong(range.substring(range.lastIndexOf('/') + 1).trim()); } catch (Exception ignored) {}
                 }
                 long written;
-                try (InputStream in = c.getInputStream()) { written = copyStream(in, fos); }
+                try (InputStream in = c.getInputStream()) {
+                    byte[] buf = new byte[16 * 1024];
+                    int n;
+                    written = 0;
+                    while ((n = in.read(buf)) != -1) {
+                        if (downloadCancelled) throw new IOException("Download annullato");
+                        fos.write(buf, 0, n);
+                        written += n;
+                        if (progress != null && total > 0) progress.accept((int) Math.min(100, (offset + written) * 100 / total));
+                    }
+                }
                 c.disconnect();
                 if (downloadCancelled) throw new IOException("Download annullato");
                 if (written <= 0) break;
                 offset += written;
-                if (progress != null && total > 0) progress.accept((int) Math.min(100, offset * 100 / total));
                 if (total < 0 && written < CHUNK) break;
             }
         }
@@ -2414,10 +2526,6 @@ public class NativeHttpPlugin extends Plugin {
                             long sampleTime = extractor.getSampleTime();
                             codec.queueInputBuffer(inIndex, 0, size, sampleTime, 0);
                             extractor.advance();
-                            if (progress != null && durationUs > 0 && sampleTime > 0) {
-                                int pct = (int) Math.min(100, sampleTime * 100 / durationUs);
-                                if (pct != lastProgress) { lastProgress = pct; progress.accept(pct); }
-                            }
                         }
                     }
                 }

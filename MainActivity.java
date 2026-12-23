@@ -35,7 +35,8 @@ public class MainActivity extends BridgeActivity {
             }
             try {
                 WebView wv = getBridge() != null ? getBridge().getWebView() : null;
-                if (wv != null && NativeHttpPlugin.MediaService.instance != null) {
+                if (wv != null && (NativeHttpPlugin.MediaService.instance != null
+                        || NativeHttpPlugin.DownloadService.active)) {
                     wv.dispatchWindowVisibilityChanged(View.VISIBLE);
                     wv.onResume();
                     wv.resumeTimers();
@@ -168,6 +169,9 @@ public class MainActivity extends BridgeActivity {
         try {
             // Se l'attivita' viene distrutta l'audio si ferma: la notifica non deve restare
             stopService(new Intent(this, NativeHttpPlugin.MediaService.class));
+            // senza la pagina il download non puo' proseguire
+            stopService(new Intent(this, NativeHttpPlugin.DownloadService.class));
+            ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(90210);
         } catch (Exception ignored) {
         }
         super.onDestroy();

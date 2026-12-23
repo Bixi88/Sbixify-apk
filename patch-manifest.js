@@ -15,7 +15,7 @@ if (!x.includes('usesCleartextTraffic')) {
   changed = true;
 }
 
-const perms = ['VIBRATE', 'WAKE_LOCK', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'POST_NOTIFICATIONS', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', 'REQUEST_INSTALL_PACKAGES', 'SYSTEM_ALERT_WINDOW'];
+const perms = ['VIBRATE', 'WAKE_LOCK', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'FOREGROUND_SERVICE_DATA_SYNC', 'POST_NOTIFICATIONS', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', 'REQUEST_INSTALL_PACKAGES', 'SYSTEM_ALERT_WINDOW'];
 for (const perm of perms) {
   if (!x.includes('android.permission.' + perm + '"')) {
     x = x.replace('<application', () => '<uses-permission android:name="android.permission.' + perm + '" />\n    <application');
@@ -26,6 +26,12 @@ for (const perm of perms) {
 if (!x.includes('NativeHttpPlugin$MediaService')) {
   x = x.replace('</application>', () =>
     '    <service android:name="it.sbixify.app.NativeHttpPlugin$MediaService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n    </application>');
+  changed = true;
+}
+
+if (!x.includes('NativeHttpPlugin$DownloadService')) {
+  x = x.replace('</application>', () =>
+    '    <service android:name="it.sbixify.app.NativeHttpPlugin$DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>');
   changed = true;
 }
 
