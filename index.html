@@ -6045,7 +6045,7 @@
             const accent = getComputedStyle(miniPlayer).backgroundColor;
             const dark = cs.getPropertyValue('--immersive-color').trim() || '#111';
             const ov = document.createElement('div');
-            ov.style.cssText = 'position:fixed;inset:0;z-index:110;pointer-events:none;overflow:hidden;will-change:clip-path,background-color;';
+            ov.style.cssText = 'position:fixed;z-index:110;pointer-events:auto;overflow:hidden;will-change:left,top,width,height,background-color;border-radius:24px;';
             ov.style.backgroundColor = opening ? accent : dark;
             const cover = document.createElement('img');
             cover.src = src;
@@ -6056,14 +6056,17 @@
             title.style.cssText = 'position:absolute;left:24px;bottom:24%;right:24px;color:#fff;font-weight:700;font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;will-change:transform,opacity;';
             ov.appendChild(title);
             document.body.appendChild(ov);
-            const clipMini = `inset(${mini.top}px ${innerWidth - mini.right}px ${innerHeight - mini.bottom}px ${mini.left}px round 24px)`;
-            const clipFull = 'inset(0px 0px 0px 0px round 0px)';
             const dur = opening ? 520 : 560;
             const ease = 'cubic-bezier(.22,1,.36,1)';
-            ov.animate([
-                { clipPath: opening ? clipMini : clipFull },
-                { clipPath: opening ? clipFull : clipMini }
-            ], { duration: dur, easing: ease, fill: 'forwards' });
+            const geoMini = { left: mini.left + 'px', top: mini.top + 'px', width: mini.width + 'px', height: mini.height + 'px', borderRadius: '24px' };
+            const geoFull = { left: '0px', top: '0px', width: innerWidth + 'px', height: innerHeight + 'px', borderRadius: '0px' };
+            Object.assign(ov.style, opening ? geoMini : geoFull);
+            // La sheet vera resta nascosta durante il morph: si vede solo l'overlay,
+            // niente controlli che compaiono attraverso, niente tocchi che arrivano sotto.
+            nowPlayingSheet.style.visibility = 'hidden';
+            miniPlayer.style.visibility = 'hidden';
+            ov.animate([opening ? geoMini : geoFull, opening ? geoFull : geoMini],
+                { duration: dur, easing: ease, fill: 'forwards' });
             // Colore: andata subito (da piccolo), ritorno graduale per tutto il morph
             ov.animate(opening ? [
                 { backgroundColor: accent, offset: 0 },
@@ -6081,7 +6084,11 @@
                 { transform: opening ? 'translateY(120px)' : 'translateY(0)', opacity: opening ? 0 : 1 },
                 { transform: opening ? 'translateY(0)' : 'translateY(120px)', opacity: opening ? 1 : 0 }
             ], { duration: dur, easing: ease, fill: 'forwards' });
-            setTimeout(() => { ov.remove(); morphRunning = false; }, dur + 30);
+            setTimeout(() => {
+                ov.remove(); morphRunning = false;
+                nowPlayingSheet.style.visibility = '';
+                miniPlayer.style.visibility = '';
+            }, dur + 30);
             return true;
         }
 
