@@ -2334,7 +2334,7 @@ public class NativeHttpPlugin extends Plugin {
     /**
      * Scarica la traccia audio gia' risolta dalla pagina, la decodifica sul telefono
      * (MediaCodec: AAC/Opus -> PCM) e la codifica in MP3 VBR qualita' massima con LAME,
-     * con tag ID3 (titolo, artista, album, copertina) in Download/Sbixify[/cartella].
+     * con tag ID3 (titolo, artista, album, copertina) in Download/Musica[/cartella].
      */
     @PluginMethod
     public void downloadMp3(final PluginCall call) {
@@ -2371,7 +2371,7 @@ public class NativeHttpPlugin extends Plugin {
                         (int) Math.round((progressBase + progressSpan) * 10), 1000, true);
                 JSObject res = new JSObject();
                 res.put("filename", filename);
-                res.put("folder", folder == null || folder.isEmpty() ? "Download/Sbixify" : "Download/Sbixify/" + safePathPart(folder));
+                res.put("folder", folder == null || folder.isEmpty() ? "Download/Musica" : "Download/Musica/" + safePathPart(folder));
                 call.resolve(res);
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "download MP3 fallito" : e.getMessage());
@@ -2450,7 +2450,7 @@ public class NativeHttpPlugin extends Plugin {
     private void saveMp3ToDownloads(File source, String filename, String folder, String title,
                                     String artist, String album, String artwork, int trackNumber,
                                     Consumer<Integer> progress) throws IOException {
-        String relative = Environment.DIRECTORY_DOWNLOADS + "/Sbixify" +
+        String relative = Environment.DIRECTORY_DOWNLOADS + "/Musica" +
                 (folder == null || folder.trim().isEmpty() ? "" : "/" + safePathPart(folder));
         Uri itemUri = null;
         OutputStream out = null;
@@ -2468,7 +2468,7 @@ public class NativeHttpPlugin extends Plugin {
                 out = cr.openOutputStream(itemUri);
             } else {
                 File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                        "Sbixify" + (folder == null || folder.trim().isEmpty() ? "" : "/" + safePathPart(folder)));
+                        "Musica" + (folder == null || folder.trim().isEmpty() ? "" : "/" + safePathPart(folder)));
                 if (!dir.exists()) dir.mkdirs();
                 legacyFile = new File(dir, filename);
                 out = new FileOutputStream(legacyFile);

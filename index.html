@@ -8976,7 +8976,7 @@
                 const res = await downloadTrackMp3(track, nowPlayingIndex, '', nowPlayingListTitle || currentLoadedTitle || '', 0,
                     { title: 'Download in corso', text: track.title, base: 0, span: 100 });
                 nativeHttp()?.setDownloadNotification?.({ title: 'Download completato', text: track.title, percent: 100, ongoing: false });
-                showToast(`MP3 salvato in ${res.folder || 'Download/Sbixify'}`);
+                showToast(`MP3 salvato in ${res.folder || 'Download/Musica'}`);
             } catch (err) {
                 const cancelled = String((err && err.message) || err).includes('annullato');
                 nativeHttp()?.setDownloadNotification?.({ title: cancelled ? 'Download annullato' : 'Download non riuscito', text: track.title, percent: -1, ongoing: false });
@@ -9015,7 +9015,7 @@
                 nativeHttp()?.setDownloadNotification?.({ title: 'Playlist scaricata', text: `${done}/${tracks.length} canzoni`, percent: 100, ongoing: false });
                 showToast(failed
                     ? `Playlist scaricata: ${done} MP3, ${failed} falliti`
-                    : `Playlist scaricata: ${done} MP3 in Download/Sbixify`);
+                    : `Playlist scaricata: ${done} MP3 in Download/Musica`);
             } finally {
                 mp3DownloadBusy = false;
             }
