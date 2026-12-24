@@ -1972,7 +1972,8 @@
         .home-pills { overflow:visible !important; gap:6px !important; }
         .home-pill { flex:1 1 0 !important; padding:0 4px !important; font-size:12.5px !important; justify-content:center; white-space:nowrap; }
 
-        #sleepTimerBtn, #repeatBtn { padding:14px !important; margin:-14px !important; }
+        #sleepTimerBtn, #repeatBtn { position:relative; }
+        #sleepTimerBtn::after, #repeatBtn::after { content:''; position:absolute; inset:-14px; }
     </style>
     <script>
     // App Android (Capacitor): il WebView non mostra la notifica multimediale e a schermo spento
