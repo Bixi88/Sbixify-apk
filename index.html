@@ -1072,7 +1072,7 @@
            sotto, fuori da quella zona) la porta oltre la sfumatura; essendo padding e non
            margin negativo altrove, spinge naturalmente in basso anche tutto quello che
            segue nel flusso (griglia playlist, canzoni), niente altro da ritoccare. */
-        .home-header + .quick-eyebrow { padding-top: 34px; }
+        .home-header + .quick-eyebrow { padding-top: 17px; }
         .quick-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px 9px; padding:14px 9px 20px; justify-items:center; transform: translateZ(0); position:relative; }
         .qcard { display:flex; flex-direction:column; align-items:center; gap:9px; cursor:pointer; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; width:100%; min-width:0; touch-action:pan-y; transition:transform .22s ease, opacity .2s ease, filter .2s ease; }
         .qcard.drag-ready { touch-action:none; }
@@ -1957,7 +1957,7 @@
         #trackList .track-row p:last-of-type { font-size:12px !important; }
 
         /* Misure dalla reference (2048px -> 412px telefono) */
-        .home-header { padding:calc(env(safe-area-inset-top, 0px) + 10px) 17px 10px !important; }
+        .home-header { padding:calc(env(safe-area-inset-top, 0px) + 10px) 17px 5px !important; }
         .app-title { font-size:26px !important; color:var(--immersive-accent) !important; line-height:1.1; }
         .home-header-icons .menu-icon-btn { width:36px; height:36px; font-size:22px; color:var(--text-main); opacity:.75; }
         .search-pill { margin-top:16px !important; height:41px; padding:0 18px !important; }
@@ -2117,7 +2117,7 @@
                         <div class="home-header-row">
                             <h1 class="app-title display">SBIXIFY</h1>
                             <div class="home-header-icons">
-                                <button id="sleepTimerBtn" class="menu-icon-btn sleep-timer-btn" title="Timer sonno">
+                                <button id="homeSleepTimerBtn" class="menu-icon-btn sleep-timer-btn" title="Timer sonno">
                                     <span class="sleep-timer-face"><i class="fa-regular fa-clock"></i></span>
                                 </button>
                                 <button id="apiConfigBtn" class="menu-icon-btn" title="Impostazioni">
@@ -11861,8 +11861,16 @@
         // valore mostrato/selezionato nel modal.
         let sleepTimerSelectedMinutes = 90;
 
+        let sleepTimerMinutes = 0;
         function updateSleepTimerButtonUI() {
             document.getElementById('sleepTimerBtn')?.classList.toggle('active', sleepTimerHandle !== null);
+            const homeBtn = document.getElementById('homeSleepTimerBtn');
+            if (homeBtn) {
+                homeBtn.classList.toggle('on', sleepTimerHandle !== null);
+                const face = homeBtn.querySelector('.sleep-timer-face');
+                if (face) face.innerHTML = (sleepTimerHandle !== null && sleepTimerMinutes)
+                    ? String(sleepTimerMinutes) : '<i class="fa-regular fa-clock"></i>';
+            }
         }
 
         // Aggiorna solo la UI del modal (etichetta minuti + riempimento bicolore dello
@@ -11901,17 +11909,18 @@
         // è accesa lo cancella subito, utile se è stato attivato per errore.
         function cancelSleepTimer() {
             if (sleepTimerHandle) clearTimeout(sleepTimerHandle);
-            sleepTimerHandle = null;
+            sleepTimerHandle = null; sleepTimerMinutes = 0;
             updateSleepTimerButtonUI();
         }
 
         // Selezionare una nuova durata sovrascrive sempre un timer già in corso (nessuna
         // conferma richiesta): l'utente lo riapre apposta per cambiare idea sul minutaggio.
         function setSleepTimer(minutes) {
+            sleepTimerMinutes = minutes;
             if (sleepTimerHandle) clearTimeout(sleepTimerHandle);
             sleepTimerHandle = setTimeout(() => {
                 if (player?.pauseVideo) { try { player.pauseVideo(); } catch (e) {} }
-                sleepTimerHandle = null;
+                sleepTimerHandle = null; sleepTimerMinutes = 0;
                 updateSleepTimerButtonUI();
             }, minutes * 60 * 1000);
             updateSleepTimerButtonUI();
@@ -12480,10 +12489,12 @@
             const header = document.getElementById('homeHeader');
             if (!home) return;
             let ticking = false;
+            window.__pillProgrammatic = false;
             home.addEventListener('scroll', () => {
                 if (ticking) return; ticking = true;
                 requestAnimationFrame(() => {
                     ticking = false;
+                    if (window.__pillProgrammatic) return;
                     const pills = Array.from(document.querySelectorAll('.home-pill'));
                     const line = home.getBoundingClientRect().top + (header ? header.getBoundingClientRect().height : 0) + 24;
                     let current = pills[0];
@@ -12499,9 +12510,11 @@
             pill.addEventListener('click', () => {
                 document.querySelectorAll('.home-pill').forEach(x => x.classList.remove('active'));
                 pill.classList.add('active');
+                window.__pillProgrammatic = true;
+                setTimeout(() => { window.__pillProgrammatic = false; }, 900);
                 const home = document.getElementById('homeView');
                 const header = document.getElementById('homeHeader');
-                if (pill.dataset.target === 'top') { home.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+                if (pill.dataset.target === 'top' || pill.dataset.target === 'recentGrid') { home.scrollTo({ top: 0, behavior: 'smooth' }); return; }
                 const el = document.getElementById(pill.dataset.target);
                 if (!el || el.classList.contains('hidden')) return;
                 const top = el.getBoundingClientRect().top - home.getBoundingClientRect().top + home.scrollTop
@@ -12510,30 +12523,30 @@
             });
         });
 
-        (function sleepTimer() {
-            const btn = document.getElementById('sleepTimerBtn');
+        (function homeSleepTimer() {
+            const btn = document.getElementById('homeSleepTimerBtn');
             if (!btn) return;
             const face = btn.querySelector('.sleep-timer-face');
             const steps = [0, 30, 60, 90];
-            let i = 0, timer = null;
             btn.addEventListener('click', () => {
-                i = (i + 1) % steps.length;
-                const mins = steps[i];
+                const cur = (typeof sleepTimerMinutes !== 'undefined') ? sleepTimerMinutes : 0;
+                const idx = steps.indexOf(cur);
+                const mins = steps[(idx + 1) % steps.length] || 30;
                 face.classList.add('morph');
                 setTimeout(() => {
-                    face.innerHTML = mins ? String(mins) : '<i class="fa-regular fa-clock"></i>';
+                    if (mins) setSleepTimer(mins); else cancelSleepTimer();
                     face.classList.remove('morph');
                 }, 180);
-                btn.classList.toggle('on', mins > 0);
-                if (timer) { clearTimeout(timer); timer = null; }
-                if (mins) {
-                    timer = setTimeout(() => {
-                        try { if (player && player.pauseVideo) player.pauseVideo(); } catch (e) {}
-                        i = 0; btn.classList.remove('on');
-                        face.innerHTML = '<i class="fa-regular fa-clock"></i>';
-                    }, mins * 60 * 1000);
-                }
             });
+        })();
+
+        (function lockHomeDuringSearch() {
+            const sug = document.getElementById('searchSuggestions');
+            const home = document.getElementById('homeView');
+            if (!sug || !home) return;
+            const apply = () => { home.style.overflowY = sug.classList.contains('hidden') ? '' : 'hidden'; };
+            new MutationObserver(apply).observe(sug, { attributes: true, attributeFilter: ['class'] });
+            apply();
         })();
     </script>
 </body>
