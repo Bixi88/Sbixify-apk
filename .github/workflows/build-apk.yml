@@ -2,8 +2,12 @@ name: Compila APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
 
 permissions:
   contents: write

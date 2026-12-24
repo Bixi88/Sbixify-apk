@@ -1963,6 +1963,11 @@
         .search-pill { margin-top:16px !important; height:41px; padding:0 18px !important; }
         .home-pills { margin-top:14px; gap:10px; }
         .home-pill { height:34px; padding:0 20px; display:flex; align-items:center; }
+
+        .sleep-timer-btn { opacity:.75; }
+        .sleep-timer-btn.on { opacity:1; color:var(--immersive-accent) !important; }
+        .sleep-timer-face { display:flex; align-items:center; justify-content:center; min-width:28px; font-size:15px; font-weight:800; transition:transform .35s cubic-bezier(.34,1.56,.64,1), opacity .2s ease; }
+        .sleep-timer-face.morph { transform:scale(.4) rotate(-30deg); opacity:0; }
     </style>
     <script>
     // App Android (Capacitor): il WebView non mostra la notifica multimediale e a schermo spento
@@ -2109,6 +2114,9 @@
                         <div class="home-header-row">
                             <h1 class="app-title display">SBIXIFY</h1>
                             <div class="home-header-icons">
+                                <button id="sleepTimerBtn" class="menu-icon-btn sleep-timer-btn" title="Timer sonno">
+                                    <span class="sleep-timer-face"><i class="fa-regular fa-clock"></i></span>
+                                </button>
                                 <button id="apiConfigBtn" class="menu-icon-btn" title="Impostazioni">
                                     <i class="fa-solid fa-gear"></i>
                                     <span id="apiErrorBadge" class="error-badge hidden" title="Servizio di ricerca non disponibile"></span>
@@ -12498,6 +12506,32 @@
                 home.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
             });
         });
+
+        (function sleepTimer() {
+            const btn = document.getElementById('sleepTimerBtn');
+            if (!btn) return;
+            const face = btn.querySelector('.sleep-timer-face');
+            const steps = [0, 30, 60, 90];
+            let i = 0, timer = null;
+            btn.addEventListener('click', () => {
+                i = (i + 1) % steps.length;
+                const mins = steps[i];
+                face.classList.add('morph');
+                setTimeout(() => {
+                    face.innerHTML = mins ? String(mins) : '<i class="fa-regular fa-clock"></i>';
+                    face.classList.remove('morph');
+                }, 180);
+                btn.classList.toggle('on', mins > 0);
+                if (timer) { clearTimeout(timer); timer = null; }
+                if (mins) {
+                    timer = setTimeout(() => {
+                        try { if (player && player.pauseVideo) player.pauseVideo(); } catch (e) {}
+                        i = 0; btn.classList.remove('on');
+                        face.innerHTML = '<i class="fa-regular fa-clock"></i>';
+                    }, mins * 60 * 1000);
+                }
+            });
+        })();
     </script>
 </body>
 </html>
