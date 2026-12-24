@@ -1955,6 +1955,14 @@
         .home-pill.active { background:var(--text-main); color:var(--bg-main); border-color:var(--text-main); }
         #trackList .track-row p:first-of-type { font-size:14.5px !important; }
         #trackList .track-row p:last-of-type { font-size:12px !important; }
+
+        /* Misure dalla reference (2048px -> 412px telefono) */
+        .home-header { padding:calc(env(safe-area-inset-top, 0px) + 21px) 17px 10px !important; }
+        .app-title { font-size:26px !important; color:var(--immersive-accent) !important; line-height:1.1; }
+        .home-header-icons .menu-icon-btn { width:36px; height:36px; font-size:22px; color:var(--text-main); opacity:.75; }
+        .search-pill { margin-top:16px !important; height:41px; padding:0 18px !important; }
+        .home-pills { margin-top:14px; gap:10px; }
+        .home-pill { height:34px; padding:0 20px; display:flex; align-items:center; }
     </style>
     <script>
     // App Android (Capacitor): il WebView non mostra la notifica multimediale e a schermo spento
@@ -2099,12 +2107,8 @@
                          mantiene sempre la sua altezza naturale (niente più vuoti). -->
                     <div class="home-header" id="homeHeader">
                         <div class="home-header-row">
-                            <h1 class="app-title display"><span class="custom-text-accent">S</span>BIXI<span class="custom-text-accent">FY</span></h1>
+                            <h1 class="app-title display">SBIXIFY</h1>
                             <div class="home-header-icons">
-                                <button id="appUpdateBtn" class="update-btn" title="Aggiornamenti">
-                                    <i class="fa-regular fa-bell"></i>
-                                    <span class="update-dot hidden"></span>
-                                </button>
                                 <button id="apiConfigBtn" class="menu-icon-btn" title="Impostazioni">
                                     <i class="fa-solid fa-gear"></i>
                                     <span id="apiErrorBadge" class="error-badge hidden" title="Servizio di ricerca non disponibile"></span>
