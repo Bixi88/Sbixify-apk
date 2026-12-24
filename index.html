@@ -1942,16 +1942,16 @@
 
         /* --- PROVA home stile reference: titolo a sinistra, icone a destra --- */
         .home-header-row { display:flex; align-items:center; justify-content:space-between; position:relative; }
-        .app-title { position:static; transform:none; text-align:left; font-size:26px; font-weight:800; letter-spacing:.01em; pointer-events:auto; }
+        .app-title { position:static !important; transform:none !important; text-align:left !important; font-size:28px !important; font-weight:800; letter-spacing:.01em; pointer-events:auto; margin:0 !important; }
         .home-header-icons { display:flex; align-items:center; gap:4px; margin-left:auto; }
         .home-header-icons .menu-icon-btn, .home-header-icons .update-btn { width:40px; height:40px; background:transparent; color:var(--text-main); font-size:19px; margin:0; }
-        .search-pill { margin-top:14px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); padding:13px 18px; gap:12px; }
+        .search-pill { margin-top:16px !important; background:rgba(255,255,255,0.05) !important; border:1px solid rgba(255,255,255,0.18) !important; padding:14px 18px !important; gap:12px; box-shadow:none !important; }
         .search-pill .mag-btn { color:var(--text-main); opacity:.75; font-size:16px; }
         #searchInput { color:var(--text-main) !important; font-size:15px !important; }
         #searchInput::placeholder { color:var(--text-main); opacity:.55; }
         .home-pills { display:flex; gap:8px; margin-top:14px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; }
         .home-pills::-webkit-scrollbar { display:none; }
-        .home-pill { flex:0 0 auto; padding:8px 18px; border-radius:999px; border:1px solid rgba(255,255,255,0.22); background:transparent; color:var(--text-main); font-size:13.5px; font-weight:600; }
+        .home-pill { flex:0 0 auto; padding:9px 20px; transition:background-color .35s ease, color .35s ease, border-color .35s ease; border-radius:999px; border:1px solid rgba(255,255,255,0.22); background:transparent; color:var(--text-main); font-size:13.5px; font-weight:600; }
         .home-pill.active { background:var(--text-main); color:var(--bg-main); border-color:var(--text-main); }
         #trackList .track-row p:first-of-type { font-size:14.5px !important; }
         #trackList .track-row p:last-of-type { font-size:12px !important; }
@@ -2122,9 +2122,8 @@
                         </div>
 
                         <div class="home-pills" id="homePills">
-                            <button class="home-pill active" data-target="top">Tutto</button>
-                            <button class="home-pill" data-target="recentGrid">Playlist</button>
-                            <button class="home-pill" data-target="recentTracksSection">Canzoni</button>
+                            <button class="home-pill active" data-target="recentGrid">Playlist</button>
+                            <button class="home-pill" data-target="recentTracksSection">Recenti</button>
                             <button class="home-pill" data-target="chartsSection">Classifiche</button>
                             <button class="home-pill" data-target="artistsItSection">Artisti</button>
                         </div>
@@ -12461,6 +12460,26 @@
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
     })();
 
+        (function homePillSpy() {
+            const home = document.getElementById('homeView');
+            const header = document.getElementById('homeHeader');
+            if (!home) return;
+            let ticking = false;
+            home.addEventListener('scroll', () => {
+                if (ticking) return; ticking = true;
+                requestAnimationFrame(() => {
+                    ticking = false;
+                    const pills = Array.from(document.querySelectorAll('.home-pill'));
+                    const line = home.getBoundingClientRect().top + (header ? header.getBoundingClientRect().height : 0) + 24;
+                    let current = pills[0];
+                    pills.forEach(pill => {
+                        const el = document.getElementById(pill.dataset.target);
+                        if (el && !el.classList.contains('hidden') && el.getBoundingClientRect().top <= line) current = pill;
+                    });
+                    pills.forEach(x => x.classList.toggle('active', x === current));
+                });
+            }, { passive: true });
+        })();
         document.querySelectorAll('.home-pill').forEach(pill => {
             pill.addEventListener('click', () => {
                 document.querySelectorAll('.home-pill').forEach(x => x.classList.remove('active'));
