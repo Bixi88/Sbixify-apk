@@ -3137,6 +3137,7 @@
         // Vero per un istante subito dopo che endMiniDrag ha già aperto la sheet da un tap
         // "pulito" (vedi lì): se su questo browser/dispositivo il 'click' sintetico arriva
         // comunque poco dopo, va ignorato per non aprire/richiudere una seconda volta.
+        let miniLongPressFired = false;
         let tapAlreadyOpenedSheet = false;
         // Legge la posizione VERA e attuale della sheet (in % di translateY), qualunque sia lo
         // stato in cui si trova in quel momento (chiusa, aperta, o a metà di un'altra animazione).
@@ -6972,7 +6973,7 @@
             // stata l'origine della riproduzione.
             const MINI_LONG_PRESS_MS = 4000;
             let miniPressTimer = null;
-            let miniLongPressFired = false;
+            // miniLongPressFired è dichiarata più in alto, accanto a tapAlreadyOpenedSheet
             const startMiniLongPress = () => {
                 miniLongPressFired = false;
                 clearTimeout(miniPressTimer);
@@ -12493,7 +12494,10 @@
             if (!home) return;
             let ticking = false;
             window.__pillProgrammatic = false;
-            home.addEventListener('touchstart', () => { window.__pillProgrammatic = false; }, { passive: true });
+            // Dopo un tocco su una pillola lo spy resta fermo finché non scorri tu a mano.
+            const userScroll = e => { if (!e.target.closest('.home-pill')) window.__pillProgrammatic = false; };
+            home.addEventListener('touchstart', userScroll, { passive: true });
+            home.addEventListener('wheel', userScroll, { passive: true });
             home.addEventListener('scroll', () => {
                 if (ticking) return; ticking = true;
                 requestAnimationFrame(() => {
@@ -12515,10 +12519,6 @@
                 document.querySelectorAll('.home-pill').forEach(x => x.classList.remove('active'));
                 pill.classList.add('active');
                 window.__pillProgrammatic = true;
-                clearTimeout(window.__pillProgTimer);
-                const done = () => { window.__pillProgrammatic = false; home.removeEventListener('scrollend', done); };
-                home.addEventListener('scrollend', done);
-                window.__pillProgTimer = setTimeout(done, 1800);
                 const home = document.getElementById('homeView');
                 const header = document.getElementById('homeHeader');
                 if (pill.dataset.target === 'top' || pill.dataset.target === 'recentGrid') { home.scrollTo({ top: 0, behavior: 'smooth' }); return; }
