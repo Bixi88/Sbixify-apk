@@ -1971,7 +1971,31 @@
 
         #sleepTimerBtn, #repeatBtn { position:relative; }
         #sleepTimerBtn::after, #repeatBtn::after { content:''; position:absolute; inset:-14px; }
-    </style>
+    
+        /* ===== ORIZZONTALE: ritocchi (il verticale non cambia) ===== */
+        @media (orientation: landscape) {
+            /* Home: niente ingranaggio, titolo allineato alle scritte di sezione */
+            #apiConfigBtn, #homeSleepTimerBtn { display: none !important; }
+            .home-header { padding-left: var(--lx-l) !important; gap: 12px; }
+            .home-header-row { flex: 0 0 auto; justify-content: flex-start; gap: 6px; }
+            .home-header-icons { margin-left: 0; }
+            .home-header-icons .menu-icon-btn, .home-header-icons .update-btn { position: static; transform: none; width: 34px; height: 34px; }
+            .home-pills { flex: 1 1 0; min-width: 0; margin-top: 0; }
+            /* Cover della home -20% (la lista dentro la playlist resta invariata) */
+            .qcard .circle { width: 73.6%; }
+            .chart-card .chart-card-thumb { width: 80%; }
+            .home-track-row .track-thumb-wrap { width: clamp(35px, 12.8vh, 42px) !important; height: clamp(35px, 12.8vh, 42px) !important; }
+            .home-track-row:not(:last-child)::after { left: calc(clamp(35px, 12.8vh, 42px) + 16px); }
+            .artist-row .artist-thumb { width: clamp(38px, 13.6vh, 48px); height: clamp(38px, 13.6vh, 48px); }
+            .artist-row:not(:last-child)::after { left: calc(50px + clamp(38px, 13.6vh, 48px)); }
+            /* Playlist: freccia, nome e brani/minuti su una riga, senza pulsanti */
+            .results-header { flex-direction: row; align-items: center; gap: 10px; min-height: 0; padding-top: env(safe-area-inset-top, 0px); padding-bottom: 2px; }
+            .results-header .back-btn { flex: 0 0 auto; width: 40px; height: 40px; }
+            .results-header .rt { flex: 0 1 auto; min-width: 0; margin: 0; }
+            #resultsMeta { flex: 0 0 auto; margin: 0; white-space: nowrap; }
+            .results-header .results-actions { display: none !important; }
+        }
+</style>
     <script>
     // App Android (Capacitor): il WebView non mostra la notifica multimediale e a schermo spento
     // l'audio si ferma. Tutto quello che l'app imposta su navigator.mediaSession (titolo, artista,
