@@ -111,16 +111,13 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="SBIXIFY">
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/fonts.css">
     <!-- Solo skin Immersive: General Sans (Fontshare, licenza libera anche commerciale),
          il sostituto free più vicino a "Circular" (font proprietario di Spotify, usato
          nella reference fornita dall'utente) - molto più vicino di Poppins (scartato: qui
          troppo "geometrico perfetto", mentre Circular/General Sans sono un grottesco con
          terminali smussati, non forme totalmente circolari). Vedi blocco tipografia
          immersive più sotto per dove viene applicato. -->
-    <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet">
 
     <!-- Preconnect verso i domini YouTube: apre in anticipo la connessione (DNS+TLS)
          così, quando parte davvero il primo player.loadVideoById(), non si paga più
@@ -130,8 +127,8 @@
     <link rel="preconnect" href="https://i.ytimg.com">
     <link rel="preconnect" href="https://www.google.com">
 
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/tailwind.css">
+    <link rel="stylesheet" href="assets/css/font-awesome.css">
 
     <style>
         * {
@@ -9206,10 +9203,17 @@
                 if (marqueeMutationGuard) return;
                 const targets = new Set();
                 mutations.forEach(m => {
-                    const node = m.target.nodeType === 1 ? m.target : m.target.parentElement;
-                    if (!node || !node.closest || !node.closest('body')) return;
-                    if (node.matches && node.matches(MARQUEE_TARGET_SELECTOR)) targets.add(node);
-                    if (node.querySelectorAll) node.querySelectorAll(MARQUEE_TARGET_SELECTOR).forEach(n => targets.add(n));
+                    if (m.type === 'characterData') {
+                        const node = m.target.parentElement;
+                        const t = node && node.closest ? node.closest(MARQUEE_TARGET_SELECTOR) : null;
+                        if (t) targets.add(t);
+                        return;
+                    }
+                    m.addedNodes.forEach(n => {
+                        if (n.nodeType !== 1) return;
+                        if (n.matches && n.matches(MARQUEE_TARGET_SELECTOR)) targets.add(n);
+                        if (n.querySelectorAll) n.querySelectorAll(MARQUEE_TARGET_SELECTOR).forEach(x => targets.add(x));
+                    });
                 });
                 targets.forEach(activateMarquee);
             });

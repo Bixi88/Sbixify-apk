@@ -31,6 +31,7 @@ jobs:
         run: |
           mkdir -p www
           cp index.html manifest.json 192x192.png 512x512.png www/
+          cp -r assets www/
 
       - name: Installa Capacitor
         run: npm install
