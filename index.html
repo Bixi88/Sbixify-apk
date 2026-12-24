@@ -1971,6 +1971,8 @@
 
         .home-pills { overflow:visible !important; gap:6px !important; }
         .home-pill { flex:1 1 0 !important; padding:0 4px !important; font-size:12.5px !important; justify-content:center; white-space:nowrap; }
+
+        #sleepTimerBtn, #repeatBtn { padding:14px !important; margin:-14px !important; }
     </style>
     <script>
     // App Android (Capacitor): il WebView non mostra la notifica multimediale e a schermo spento
@@ -12529,14 +12531,13 @@
             const face = btn.querySelector('.sleep-timer-face');
             const steps = [0, 30, 60, 90];
             btn.addEventListener('click', () => {
-                const cur = (typeof sleepTimerMinutes !== 'undefined') ? sleepTimerMinutes : 0;
+                const cur = (typeof sleepTimerMinutes !== 'undefined' && sleepTimerHandle) ? sleepTimerMinutes : 0;
                 const idx = steps.indexOf(cur);
-                const mins = steps[(idx + 1) % steps.length] || 30;
-                face.classList.add('morph');
-                setTimeout(() => {
-                    if (mins) setSleepTimer(mins); else cancelSleepTimer();
-                    face.classList.remove('morph');
-                }, 180);
+                const mins = idx >= 0 ? steps[(idx + 1) % steps.length] : 0;
+                face.animate(
+                    [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.55)', opacity: 0, offset: .45 }, { transform: 'scale(1.12)', opacity: 1, offset: .75 }, { transform: 'scale(1)', opacity: 1 }],
+                    { duration: 320, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+                setTimeout(() => { if (mins) setSleepTimer(mins); else cancelSleepTimer(); }, 140);
             });
         })();
 
