@@ -12492,6 +12492,7 @@
             if (!home) return;
             let ticking = false;
             window.__pillProgrammatic = false;
+            home.addEventListener('touchstart', () => { window.__pillProgrammatic = false; }, { passive: true });
             home.addEventListener('scroll', () => {
                 if (ticking) return; ticking = true;
                 requestAnimationFrame(() => {
@@ -12513,7 +12514,10 @@
                 document.querySelectorAll('.home-pill').forEach(x => x.classList.remove('active'));
                 pill.classList.add('active');
                 window.__pillProgrammatic = true;
-                setTimeout(() => { window.__pillProgrammatic = false; }, 900);
+                clearTimeout(window.__pillProgTimer);
+                const done = () => { window.__pillProgrammatic = false; home.removeEventListener('scrollend', done); };
+                home.addEventListener('scrollend', done);
+                window.__pillProgTimer = setTimeout(done, 1800);
                 const home = document.getElementById('homeView');
                 const header = document.getElementById('homeHeader');
                 if (pill.dataset.target === 'top' || pill.dataset.target === 'recentGrid') { home.scrollTo({ top: 0, behavior: 'smooth' }); return; }
