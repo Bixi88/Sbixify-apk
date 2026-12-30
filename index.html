@@ -11485,6 +11485,11 @@
             const headerH = header ? header.getBoundingClientRect().height : 0;
             const containerRect = container.getBoundingClientRect();
             const rowRect = row.getBoundingClientRect();
+            const visibleTop = header ? Math.max(containerRect.top, header.getBoundingClientRect().bottom) : containerRect.top;
+            const mp = document.getElementById('miniPlayer');
+            const sideCard = window.matchMedia('(orientation: landscape)').matches;
+            const covered = (!sideCard && mp && mp.classList.contains('visible')) ? mp.getBoundingClientRect().height + 24 : 0;
+            if (rowRect.top >= visibleTop && rowRect.bottom <= containerRect.bottom - covered) return;
             const rowTopInScroll = rowRect.top - containerRect.top + container.scrollTop;
             // Prima riga sotto l'header, ma qualche pixel piu' in basso e mai identico:
             // spostamento volutamente non preciso, piu' umano.
