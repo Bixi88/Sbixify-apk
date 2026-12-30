@@ -95,6 +95,7 @@
         .hidden { display: none !important; }
 
         html.immersive #immersiveBg::before { content:''; position:absolute; top:0; left:0; right:0; height:calc(env(safe-area-inset-top, 0px) + 72px); z-index:2; pointer-events:none; background:linear-gradient(to bottom, rgba(0,0,0,.38), rgba(0,0,0,0)); }
+        html.immersive.sbx-light-top #immersiveBg::before { display:none; }  /* copertina chiara: niente velo scuro dietro le icone */
     </style>
 
     <link rel="manifest" href="manifest.json">
@@ -2850,7 +2851,14 @@
             }
             return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
         }
+        let sbxLumRequest = 0;
+        function setTopLum(value) {
+            window.__sbxTopLum = value;
+            document.documentElement.classList.toggle('sbx-light-top', value > 140);
+            if (window.__sbxApplyBars) window.__sbxApplyBars();
+        }
         function extractDominantDarkColor(url, callback) {
+            const lumRequest = ++sbxLumRequest; // ignora le copertine arrivate in ritardo
             try {
                 const img = new Image();
                 img.crossOrigin = 'anonymous';
@@ -2870,8 +2878,7 @@
                             topLum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
                             topCount++;
                         }
-                        window.__sbxTopLum = topCount ? topLum / topCount : 0;
-                        if (window.__sbxApplyBars) window.__sbxApplyBars();
+                        if (lumRequest === sbxLumRequest) setTopLum(topCount ? topLum / topCount : 0);
                         const buckets = {};
                         for (let i = 0; i < data.length; i += 4) {
                             const a = data[i + 3];
@@ -2979,7 +2986,7 @@
                         callback(r, g, b, vr, vg, vb, isGreyscale);
                     } catch (e) { callback(null); }
                 };
-                img.onerror = () => callback(null);
+                img.onerror = () => { if (lumRequest === sbxLumRequest) setTopLum(0); callback(null); };
                 img.src = url;
             } catch (e) { callback(null); }
         }
@@ -4336,12 +4343,17 @@
                 // luminosita' della parte alta della cover.
                 let lightIcons = null;
                 const sheet = document.getElementById('nowPlayingSheet');
-                if (sheet && sheet.classList.contains('expanded')) {
+                const covered = window.__sbxLyricsOpen || window.matchMedia('(orientation: landscape)').matches;
+                if (!covered && sheet && sheet.classList.contains('expanded')) {
                     lightIcons = (window.__sbxTopLum || 0) > 140;
                 }
                 if (hex) Promise.resolve(np.setBarColors({ color: hex, lightIcons })).catch(() => {});
             }
             window.__sbxApplyBars = apply;
+            // Qualsiasi modo di aprire/chiudere la Now Playing cambia la classe: si aggiorna da qui.
+            const sheetEl = document.getElementById('nowPlayingSheet');
+            if (sheetEl) new MutationObserver(apply).observe(sheetEl, { attributes: true, attributeFilter: ['class'] });
+            window.matchMedia('(orientation: landscape)').addEventListener('change', apply);
             const meta = document.getElementById('metaThemeColor');
             if (meta) new MutationObserver(apply).observe(meta, { attributes: true, attributeFilter: ['content'] });
             window.addEventListener('load', apply);

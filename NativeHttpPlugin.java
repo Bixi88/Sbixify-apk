@@ -599,6 +599,7 @@ public class NativeHttpPlugin extends Plugin {
     protected void handleOnResume() {
         super.handleOnResume();
         appVisible = true;
+        if (barsGuardInstalled && getActivity() != null) getActivity().runOnUiThread(this::enforceBarIcons);
     }
 
     @Override
@@ -2871,6 +2872,19 @@ public class NativeHttpPlugin extends Plugin {
 
     // ------------------------------------------------------------------ barre di sistema
 
+    private boolean wantDarkStatusIcons = false;
+    private boolean wantDarkNavIcons = false;
+    private boolean barsGuardInstalled = false;
+
+    private void enforceBarIcons() {
+        if (getActivity() == null) return;
+        Window w = getActivity().getWindow();
+        androidx.core.view.WindowInsetsControllerCompat c =
+                androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView());
+        if (c.isAppearanceLightStatusBars() != wantDarkStatusIcons) c.setAppearanceLightStatusBars(wantDarkStatusIcons);
+        if (c.isAppearanceLightNavigationBars() != wantDarkNavIcons) c.setAppearanceLightNavigationBars(wantDarkNavIcons);
+    }
+
     @PluginMethod
     public void setBarColors(final PluginCall call) {
         final String colorStr = call.getString("color");
@@ -2900,17 +2914,19 @@ public class NativeHttpPlugin extends Plugin {
                             + 0.114 * Color.blue(color)) / 255.0;
                     Boolean lightIcons = call.getBoolean("lightIcons");
                     boolean light = lightIcons != null ? lightIcons : lum > 0.6;
+                    wantDarkStatusIcons = light;
+                    wantDarkNavIcons = lum > 0.6;
                     View decor = w.getDecorView();
-                    int flags = decor.getSystemUiVisibility();
-                    if (Build.VERSION.SDK_INT >= 23) {
-                        flags = light ? (flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
-                                : (flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                    if (!barsGuardInstalled) {
+                        barsGuardInstalled = true;
+                        // Se il sistema o la WebView cambiano le icone, al ridisegno si ripristinano.
+                        decor.getViewTreeObserver().addOnPreDrawListener(() -> {
+                            enforceBarIcons();
+                            return true;
+                        });
                     }
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        flags = light ? (flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
-                                : (flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-                    }
-                    decor.setSystemUiVisibility(flags);
+                    enforceBarIcons();
+                    decor.invalidate();
                     call.resolve();
                 } catch (Exception e) {
                     call.reject(String.valueOf(e.getMessage()));
