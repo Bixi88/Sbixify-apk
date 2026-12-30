@@ -94,6 +94,7 @@
            del CDN. */
         .hidden { display: none !important; }
 
+        html.immersive #immersiveBg::before { content:''; position:absolute; top:0; left:0; right:0; height:calc(env(safe-area-inset-top, 0px) + 72px); z-index:2; pointer-events:none; background:linear-gradient(to bottom, rgba(0,0,0,.38), rgba(0,0,0,0)); }
     </style>
 
     <link rel="manifest" href="manifest.json">
@@ -4344,6 +4345,9 @@
             const meta = document.getElementById('metaThemeColor');
             if (meta) new MutationObserver(apply).observe(meta, { attributes: true, attributeFilter: ['content'] });
             window.addEventListener('load', apply);
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) apply(); });
+            window.addEventListener('focus', apply);
+            window.addEventListener('pageshow', apply);
             apply();
         })();
 
@@ -12018,10 +12022,15 @@
                         const progressPercent = (currentTime / duration) * 100;
                         progressBar.style.width = `${progressPercent}%`;
                         miniProgressBar.style.width = `${progressPercent}%`;
-                        document.getElementById('currentTime').innerText = formatTime(currentTime);
-                        document.getElementById('miniCurrentTime').innerText = formatTime(currentTime);
-                        updateMediaSessionPosition();
-                        updateActiveLyricLine(currentTime);
+                        const ft = formatTime(currentTime);
+                        if (document.getElementById('currentTime').innerText !== ft) {
+                            document.getElementById('currentTime').innerText = ft;
+                            document.getElementById('miniCurrentTime').innerText = ft;
+                        }
+                        if (!window.__sbxLastMediaPos || Date.now() - window.__sbxLastMediaPos > 5000) {
+                            window.__sbxLastMediaPos = Date.now(); updateMediaSessionPosition();
+                        }
+                        if (document.getElementById('nowPlayingSheet')?.classList.contains('expanded')) updateActiveLyricLine(currentTime);
                     }
 
                     if (duration > 0) {
