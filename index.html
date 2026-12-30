@@ -1617,7 +1617,7 @@
             text-align: center;
             overflow-wrap: break-word;
             word-break: break-word;
-            transition: color 0.25s ease, opacity 0.25s ease, transform 0.25s ease, filter 0.25s ease;
+            transition: color 0.25s ease, opacity 0.25s ease, transform 0.25s ease;
         }
         .lyrics-line.active {
             color: var(--accent);
@@ -2110,6 +2110,13 @@
         });
     })();
     </script>
+    <style id="sbx-fluidita">
+        /* scorrono solo i titoli a schermo; quelli della Now Playing solo quando e' aperta */
+        .marquee-fade > .animate-marquee { animation-play-state:paused; }
+        .marquee-fade.on-screen > .animate-marquee { animation-play-state:running; }
+        #nowPlayingSheet:not(.expanded) .animate-marquee { animation-play-state:paused; }
+        #progressBarContainer, #miniProgressBarContainer { touch-action:none; }
+    </style>
 </head>
 <body class="flex flex-col justify-between hidden py-4 box-border h-full app-body-bg relative">
     <!-- Campi "esca" invisibili e non raggiungibili: servono solo a far sì che Chrome/Android
@@ -5977,7 +5984,7 @@
             miniProgressBarContainer.addEventListener('touchstart', startMiniScrub, { passive: false });
 
             window.addEventListener('mousemove', moveScrubGeneral);
-            window.addEventListener('touchmove', moveScrubGeneral, { passive: false });
+            window.addEventListener('touchmove', moveScrubGeneral, { passive: true });
             window.addEventListener('mouseup', endScrubGeneral);
             window.addEventListener('touchend', endScrubGeneral);
 
@@ -7101,7 +7108,7 @@
 
         function moveScrubGeneral(e) {
             if (!isScrubbing) return;
-            if (e.cancelable) e.preventDefault();
+            if (!e.touches && e.cancelable) e.preventDefault(); // al tocco ci pensa touch-action:none
             updateScrubPositionGeneral(e);
         }
 
@@ -7135,13 +7142,13 @@
             miniProgressBar.style.width = `${scrubPercentage * 100}%`;
 
             const targetTimeLabel = playerReadyOnCurrentTrack ? formatTime(targetTime) : '0:00';
-            document.getElementById('currentTime').innerText = targetTimeLabel;
-            document.getElementById('miniCurrentTime').innerText = targetTimeLabel;
+            document.getElementById('currentTime').textContent = targetTimeLabel;
+            document.getElementById('miniCurrentTime').textContent = targetTimeLabel;
 
             if (activeScrubType === 'large') {
                 let relativeLeft = clientX - rect.left;
                 relativeLeft = Math.max(0, Math.min(relativeLeft, rect.width));
-                progressTooltip.innerText = targetTimeLabel;
+                progressTooltip.textContent = targetTimeLabel;
                 progressTooltip.style.left = `${relativeLeft}px`;
                 progressTooltip.classList.remove('hidden');
             }
@@ -7660,10 +7667,10 @@
 
             const titleEl = document.getElementById('playerTrackTitle');
             const channelEl = document.getElementById('playerTrackChannel');
-            if (titleEl) titleEl.innerText = track.title;
-            if (channelEl) channelEl.innerText = track.channel;
+            if (titleEl) titleEl.textContent = track.title;
+            if (channelEl) channelEl.textContent = track.channel;
             const miniChannelEl = document.getElementById('miniPlayerChannel');
-            if (miniChannelEl) miniChannelEl.innerText = track.channel;
+            if (miniChannelEl) miniChannelEl.textContent = track.channel;
             checkAndApplyMiniMarquee(track.title);
             closeLyricsPanel();
             loadLyricsForCurrentTrack(track);
@@ -9169,7 +9176,7 @@
 
         function checkAndApplyMarquee() {
             const titleEl = document.getElementById('playerTrackTitle');
-            const titleText = titleEl ? titleEl.innerText : 'SBIXIFY';
+            const titleText = titleEl ? titleEl.textContent : 'SBIXIFY';
             
             marqueeContent.classList.remove('animate-marquee');
             const wrapper = swipeTitle.querySelector('.marquee-wrapper');
@@ -9207,6 +9214,12 @@
         // stesso meccanismo generico invece di avere un comportamento a parte.
         const MARQUEE_TARGET_SELECTOR = '.truncate, .rt, .t-title, .t-sub, .a-name, .a-sub, .settings-playlist-name, .qcard .name, .chart-card-label';
         let marqueeMutationGuard = false;
+        const marqueeVisibility = new IntersectionObserver(entries => {
+            entries.forEach(e => {
+                e.target.classList.toggle('on-screen', e.isIntersecting);
+                if (!e.target.isConnected) marqueeVisibility.unobserve(e.target);
+            });
+        });
 
         function activateMarquee(el) {
             if (!el || marqueeMutationGuard) return;
@@ -9228,6 +9241,7 @@
                     content.innerHTML = escapeHtml(text) + gap + escapeHtml(text) + gap;
                     content.classList.add('animate-marquee');
                     el.classList.add('marquee-fade');
+                    marqueeVisibility.observe(el);
                 }
             } finally {
                 marqueeMutationGuard = false;
@@ -9927,7 +9941,7 @@
                 document.getElementById('trackList').innerHTML = '';
                 if (resultsStatusText) {
                     resultsStatusText.classList.remove('hidden');
-                    resultsStatusText.innerText = 'Link Spotify non valido.';
+                    resultsStatusText.textContent = 'Link Spotify non valido.';
                 }
                 return;
             }
@@ -10205,7 +10219,7 @@
                 document.getElementById('trackList').innerHTML = '';
                 if (resultsStatusText) {
                     resultsStatusText.classList.remove('hidden');
-                    resultsStatusText.innerText = 'Non riesco ad aprire questa playlist: ' + ((err && err.message) || err);
+                    resultsStatusText.textContent = 'Non riesco ad aprire questa playlist: ' + ((err && err.message) || err);
                 }
             }
         }
@@ -10354,7 +10368,7 @@
                 console.warn('Ricerca artista fallita:', err);
                 if (resultsStatusText) {
                     resultsStatusText.classList.remove('hidden');
-                    resultsStatusText.innerText = 'Nessun brano trovato per questo artista.';
+                    resultsStatusText.textContent = 'Nessun brano trovato per questo artista.';
                 }
             }
         }
@@ -10395,7 +10409,7 @@
             document.getElementById('trackList').innerHTML = '';
             if (resultsStatusText) {
                 resultsStatusText.classList.remove('hidden');
-                resultsStatusText.innerText = 'Artista non trovato.';
+                resultsStatusText.textContent = 'Artista non trovato.';
             }
         }
 
@@ -10497,7 +10511,7 @@
                 console.warn('Ricerca album fallita:', err);
                 if (resultsStatusText) {
                     resultsStatusText.classList.remove('hidden');
-                    resultsStatusText.innerText = 'Nessun brano trovato per questo album.';
+                    resultsStatusText.textContent = 'Nessun brano trovato per questo album.';
                 }
             }
         }
@@ -11246,16 +11260,18 @@
             const missing = appState.tracks.map((t, i) => ({ t, i })).filter(x => !x.t.durationSec);
             if (!missing.length) { updateResultsMeta(); return; }
             durationsFilling = true;
-            let idx = 0;
+            const list = appState.tracks;
+            let idx = 0, found = 0;
+            const saveCache = () => { try { localStorage.setItem('sbx_durations_v1', JSON.stringify(cache)); } catch (e) {} };
             async function worker() {
-                while (idx < missing.length) {
+                while (idx < missing.length && appState.tracks === list) {
                     const { t, i } = missing[idx++];
                     const sec = await lookupDurationSec(t);
                     if (sec) {
                         t.durationSec = sec;
                         cache[((t.title || '') + '|' + (t.channel || '')).toLowerCase()] = sec;
-                        try { localStorage.setItem('sbx_durations_v1', JSON.stringify(cache)); } catch (e) {}
-                        const row = document.getElementById('track-row-' + i);
+                        if (++found % 10 === 0) saveCache();
+                        const row = appState.tracks === list && list[i] === t ? document.getElementById('track-row-' + i) : null;
                         if (row && !row.querySelector('.track-duration')) {
                             const sp = document.createElement('span');
                             sp.className = 'track-duration';
@@ -11267,7 +11283,9 @@
                 }
             }
             await Promise.all([worker(), worker(), worker(), worker()]);
+            saveCache();
             durationsFilling = false;
+            if (appState.tracks !== list) fillMissingDurations(); // nel frattempo si e' aperta un'altra lista
         }
         function renderTracklist(fromIndex = 0) {
             const trackListDiv = document.getElementById('trackList');
@@ -11293,7 +11311,7 @@
             if (appState.tracks.length === 0) {
                 if (resultsStatusText) {
                     resultsStatusText.classList.remove('hidden');
-                    resultsStatusText.innerText = 'Nessun risultato.';
+                    resultsStatusText.textContent = 'Nessun risultato.';
                 }
                 return;
             }
@@ -11315,14 +11333,15 @@
                 const thumbSeenClass = window.__sbxThumbSeen.has(thumbSrc) ? ' loaded' : '';
                 const trackRow = document.createElement('div');
                 trackRow.id = `track-row-${index}`;
-                trackRow.className = `track-row track-row-enter flex items-center gap-3 py-1.5 cursor-pointer transition-colors${isPlaying ? ' playing' : ''}`;
+                // animazione d'ingresso solo per le righe visibili, non per tutta la playlist
+                trackRow.className = `track-row${index - fromIndex < 16 ? ' track-row-enter' : ''} flex items-center gap-3 py-1.5 cursor-pointer transition-colors${isPlaying ? ' playing' : ''}`;
                 // Scaglionato dall'alto verso il basso: ogni riga appare poco dopo la precedente,
                 // così il caricamento (immagini, dati) resta mascherato dall'animazione stessa.
                 trackRow.style.animationDelay = `${Math.min(index - fromIndex, 20) * 45}ms`;
 
                 trackRow.innerHTML = `
                     <div class="rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-neutral-800 relative track-thumb-wrap" style="width:48px;height:48px;">
-                        <img id="track-img-${index}" src="${thumbSrc}" class="w-full h-full object-cover track-thumb-img${thumbSeenClass}" alt="" referrerpolicy="no-referrer" data-id="${track.id || ''}" onerror="sbxThumbFallback(this)" onload="sbxThumbLoaded(this)">
+                        <img id="track-img-${index}" src="${thumbSrc}" class="w-full h-full object-cover track-thumb-img${thumbSeenClass}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-id="${track.id || ''}" onerror="sbxThumbFallback(this)" onload="sbxThumbLoaded(this)">
                         ${!track.id ? '<i class="fa-brands fa-spotify absolute bottom-0.5 right-0.5 text-[10px] text-[var(--accent)] drop-shadow"></i>' : ''}
                     </div>
                     <div class="flex-1 overflow-hidden">
@@ -11571,15 +11590,15 @@
             // caricando il nuovo video (loadVideoById è asincrono).
             progressBar.style.width = '0%';
             miniProgressBar.style.width = '0%';
-            document.getElementById('currentTime').innerText = '0:00';
-            document.getElementById('miniCurrentTime').innerText = '0:00';
-            document.getElementById('durationTime').innerText = '0:00';
-            document.getElementById('miniDurationTime').innerText = '0:00';
+            document.getElementById('currentTime').textContent = '0:00';
+            document.getElementById('miniCurrentTime').textContent = '0:00';
+            document.getElementById('durationTime').textContent = '0:00';
+            document.getElementById('miniDurationTime').textContent = '0:00';
 
             const titleEl = document.getElementById('playerTrackTitle');
             const channelEl = document.getElementById('playerTrackChannel');
-            if (titleEl) titleEl.innerText = track.title;
-            if (channelEl) channelEl.innerText = track.channel;
+            if (titleEl) titleEl.textContent = track.title;
+            if (channelEl) channelEl.textContent = track.channel;
 
             // Nuovo brano: resta sulla vista in cui l'utente si trova (vinile o testo),
             // non si torna più forzatamente alla copertina. Parte comunque subito la
@@ -11609,13 +11628,13 @@
             if (miniPlayer) {
                 miniPlayer.classList.add('visible');
             }
-            document.getElementById('miniPlayerChannel').innerText = track.channel;
+            document.getElementById('miniPlayerChannel').textContent = track.channel;
             checkAndApplyMiniMarquee(track.title);
 
             // checkAndApplyMarquee() va richiamata SEMPRE ad ogni cambio brano, non solo se
             // isBrowsingListPlaying: quando il titolo grande sta già scorrendo (marquee attivo),
             // il markup contiene DUE copie duplicate del testo per il loop continuo, e il
-            // semplice titleEl.innerText = track.title poco sopra ne aggiorna solo la prima
+            // semplice titleEl.textContent = track.title poco sopra ne aggiorna solo la prima
             // (getElementById prende il primo id="playerTrackTitle" che trova) - la seconda
             // copia, quella che scorre in vista subito dopo, restava con il titolo del brano
             // precedente. Ricostruendo qui tutto il markup del marquee (entrambe le copie)
@@ -12035,9 +12054,9 @@
                         progressBar.style.width = `${progressPercent}%`;
                         miniProgressBar.style.width = `${progressPercent}%`;
                         const ft = formatTime(currentTime);
-                        if (document.getElementById('currentTime').innerText !== ft) {
-                            document.getElementById('currentTime').innerText = ft;
-                            document.getElementById('miniCurrentTime').innerText = ft;
+                        if (document.getElementById('currentTime').textContent !== ft) {
+                            document.getElementById('currentTime').textContent = ft;
+                            document.getElementById('miniCurrentTime').textContent = ft;
                         }
                         if (!window.__sbxLastMediaPos || Date.now() - window.__sbxLastMediaPos > 5000) {
                             window.__sbxLastMediaPos = Date.now(); updateMediaSessionPosition();
@@ -12047,9 +12066,9 @@
 
                     if (duration > 0) {
                         const formattedDuration = formatTime(duration);
-                        if (document.getElementById('durationTime').innerText !== formattedDuration) {
-                            document.getElementById('durationTime').innerText = formattedDuration;
-                            document.getElementById('miniDurationTime').innerText = formattedDuration;
+                        if (document.getElementById('durationTime').textContent !== formattedDuration) {
+                            document.getElementById('durationTime').textContent = formattedDuration;
+                            document.getElementById('miniDurationTime').textContent = formattedDuration;
                         }
                     }
                 }
@@ -12060,8 +12079,8 @@
             if (player?.getDuration) {
                 const totalDuration = player.getDuration();
                 if (totalDuration > 0) {
-                    document.getElementById('durationTime').innerText = formatTime(totalDuration);
-                    document.getElementById('miniDurationTime').innerText = formatTime(totalDuration);
+                    document.getElementById('durationTime').textContent = formatTime(totalDuration);
+                    document.getElementById('miniDurationTime').textContent = formatTime(totalDuration);
                 }
             }
         }
@@ -12370,7 +12389,7 @@
             if (!l.tracks.length) {
                 $('trackList').innerHTML = '';
                 var st = $('resultsStatusText');
-                if (st) { st.classList.remove('hidden'); st.innerText = 'Playlist vuota: dal player tocca il + per aggiungere la canzone in riproduzione.'; }
+                if (st) { st.classList.remove('hidden'); st.textContent = 'Playlist vuota: dal player tocca il + per aggiungere la canzone in riproduzione.'; }
             } else {
                 renderTracklist(0);
             }
