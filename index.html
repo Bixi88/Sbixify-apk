@@ -4045,6 +4045,7 @@
             _emit(s) {
                 this.state = s;
                 if (s === PS.PAUSED && typeof saveResumePosition === 'function') saveResumePosition();
+                if (s === PS.ENDED && typeof writeResumePosition === 'function') writeResumePosition(this.vid, 0);
                 onPlayerStateChange({ data: s, target: this });
             }
 
@@ -4239,7 +4240,7 @@
                                 const f = this._ytPending; this._ytPending = null;
                                 if (f) f(this.yt);
                             },
-                            'onStateChange': (e) => { if (this.mode === 'yt') { this.state = e.data; onPlayerStateChange(e); } },
+                            'onStateChange': (e) => { if (this.mode === 'yt') { this.state = e.data; if (e.data === PS.PAUSED && typeof saveResumePosition === 'function') saveResumePosition(); else if (e.data === PS.ENDED && typeof writeResumePosition === 'function') writeResumePosition(this.vid, 0); onPlayerStateChange(e); } },
                             'onError': (e) => { if (this.mode === 'yt') onPlayerError(e); }
                         }
                     });
@@ -4291,6 +4292,7 @@
                 this._clearSrc();
             }
             seekTo(sec) {
+                if ((this.mode === 'yt' || this._released || this.a.getAttribute('src')) && typeof writeResumePosition === 'function') writeResumePosition(this.vid, sec);
                 if (this.mode === 'yt') { this._y('seekTo', undefined, sec, true); return; }
                 if (this._released) { this._released.pos = Math.max(0, sec); return; }
                 if (!this.a.getAttribute('src')) return;
@@ -4458,12 +4460,25 @@
         // Ora salviamo anche il punto raggiunto (ogni pochi secondi mentre suona, in pausa e quando
         // l'app va in background) e lo ripristiniamo alla riapertura, sempre in pausa.
         const LAST_POS_KEY = 'sbixify_last_pos';
+        const POS_SAVE_MS = 10000;
+        let lastPosRecord = '';
+        function writeResumePosition(id, t) {
+            try {
+                if (!id) return;
+                const rec = JSON.stringify({ id: id, t: Math.max(0, Math.floor(t || 0)) });
+                if (rec === lastPosRecord) return;
+                localStorage.setItem(LAST_POS_KEY, rec);
+                lastPosRecord = rec;
+            } catch (e) {}
+        }
         function saveResumePosition() {
             try {
                 if (!player || !player.getVideoData) return;
+                const st = player.getPlayerState();
+                if (st !== PS.PLAYING && st !== PS.PAUSED) return;
                 const id = player.getVideoData().video_id;
-                const t = player.getCurrentTime();
-                if (id && t > 1) localStorage.setItem(LAST_POS_KEY, JSON.stringify({ id: id, t: Math.floor(t) }));
+                const cur = nowPlayingTracks[nowPlayingIndex];
+                if (cur && cur.id === id) writeResumePosition(id, player.getCurrentTime());
             } catch (e) {}
         }
         function getSavedStart(id) {
@@ -4472,9 +4487,10 @@
                 return (r && r.id === id && r.t > 3) ? r.t : 0;
             } catch (e) { return 0; }
         }
-        setInterval(() => { try { if (player && player.getPlayerState() === PS.PLAYING) saveResumePosition(); } catch (e) {} }, 4000);
+        setInterval(() => { try { if (player && player.getPlayerState() === PS.PLAYING) saveResumePosition(); } catch (e) {} }, POS_SAVE_MS);
         document.addEventListener('visibilitychange', () => { if (document.hidden) saveResumePosition(); });
         window.addEventListener('pagehide', saveResumePosition);
+        document.addEventListener('freeze', saveResumePosition);
 
         // Seconda pressione di "indietro" in home (popup "tocca di nuovo per uscire"): nell'app Android
         // chiude davvero l'app e toglie la notifica; nel browser non fa nulla (ci pensa il browser).
@@ -11736,6 +11752,7 @@
                 listTitle: nowPlayingListTitle,
                 index: index
             });
+            writeResumePosition(track.id, 0);
             sbxRememberPlaylistTrack(nowPlayingListKey, track);
 
             // Registra il brano nella home ("Canzoni") solo ora che ha un id YouTube
