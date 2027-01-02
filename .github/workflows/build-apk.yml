@@ -40,6 +40,11 @@ jobs:
         run: npx cap add android
 
       - name: Plugin nativo, icona, firma e versione
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           PKG_DIR=android/app/src/main/java/it/sbixify/app
           mkdir -p "$PKG_DIR"
@@ -59,19 +64,20 @@ jobs:
           done
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           find android/app/src/main/res -name 'ic_launcher*.png' -exec cp 192x192.png {} \;
+          # Firma con la stessa chiave, ora nei segreti GitHub: firma stabile, chiave fuori repository.
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "Secret KEYSTORE_BASE64 mancante"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/sbixify.keystore"
           mkdir -p ~/.android
-          cp debug.keystore ~/.android/debug.keystore
-          # Firma esplicita con la chiave del repository: tutte le build hanno la STESSA firma,
-          # quindi ogni APK si installa sopra il precedente senza disinstallare.
-          cat >> android/app/build.gradle <<'EOF'
+          cp "$RUNNER_TEMP/sbixify.keystore" ~/.android/debug.keystore
+          cat >> android/app/build.gradle <<EOF
 
           android {
               signingConfigs {
                   debug {
-                      storeFile file("${rootDir}/../debug.keystore")
-                      storePassword 'android'
-                      keyAlias 'androiddebugkey'
-                      keyPassword 'android'
+                      storeFile file("$RUNNER_TEMP/sbixify.keystore")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
                   }
               }
           }
@@ -103,10 +109,12 @@ jobs:
 
       - name: Diagnostica APK (versione e firma)
         continue-on-error: true
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           echo "== Chiave del repository =="
-          keytool -list -v -keystore debug.keystore -storepass android | grep -E "Alias|SHA256" || true
+          keytool -list -v -keystore "$RUNNER_TEMP/sbixify.keystore" -storepass "$KEYSTORE_PASSWORD" | grep -E "Alias|SHA256" || true
           echo "== Firma dell'APK =="
           "$BT/apksigner" verify --print-certs Sbixify.apk | head -4 || true
           echo "== Versione dell'APK =="
